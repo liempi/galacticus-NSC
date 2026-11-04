@@ -98,7 +98,7 @@ contains
 
   function agesStellarMassWeightedConstructorInternal(starFormationRateDisks_,starFormationRateSpheroids_,starFormationRateNuclearStarClusters_,mergerMassMovements_,nuclearStarClusterMovements_) result(self)
     !!{RST
-    Internal constructor for the \refClass{nodeOperatorAgesStellarMassWeighted} node operator class.
+    Internal constructor for the :galacticus-class:`nodeOperatorAgesStellarMassWeighted` node operator class.
     !!}
     implicit none
     type (nodeOperatorAgesStellarMassWeighted      )                        :: self
