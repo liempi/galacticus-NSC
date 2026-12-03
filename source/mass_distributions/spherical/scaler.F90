@@ -34,6 +34,13 @@
 
     where :math:`\rho^\prime(\mathbf{x})` is the original mass distribution, and :math:`f_\mathrm{r}=`\ ``[factorScalingLength]``, and :math:`f_\mathrm{M}=`\ ``[factorScalingMass]``.
     </description>
+   <stateStorable>
+    <!-- Not stored: tidalTensorPrevious - the memoized tidal tensor is not state-storable. -->
+    <!-- Reset on restore: positionTidalTensorPrevious - the key for that memoized tensor, reset so that it is recomputed after a
+         restore rather than taken from the unrestored memo. -->
+    <restoreTo variables="positionTidalTensorPrevious" state="-huge(0.0d0)"/>
+    <exclude variables="tidalTensorPrevious"/>
+   </stateStorable>
   </massDistribution>
   !!]
   type, public, extends(massDistributionSpherical) :: massDistributionSphericalScaler
@@ -126,7 +133,10 @@ contains
       <defaultValue>.true.</defaultValue>
       <source>parameters</source>
       <description>
-      If true, the Chandrasekhar integral (used to compute dynamical friction) is suppressed by a factor accounting for the finite extent of the perturbing subhalo. If false, no such suppression is applied.
+      If true, the Chandrasekhar integral (used to compute dynamical friction) is suppressed by a factor
+      :math:`\min(1,M_\mathrm{sat}(&lt;r)/M_\mathrm{sat})`, where :math:`M_\mathrm{sat}(&lt;r)` is the mass of the perturbing
+      subhalo within a distance :math:`r` (its distance from the center of the host) of its own center, to account for the finite
+      extent of the subhalo. If false, no such suppression is applied.
       </description>
     </inputParameter>
     <objectBuilder class="massDistribution" name="massDistribution_" source="parameters"/>
@@ -576,8 +586,8 @@ contains
          &                                                                     )                             &
          &                                                               )                                   &
          &             *                                                   sqrt(                             &
-         &                                                                      +self%factorScalingLength**5 &
-         &                                                                      /self%factorScalingMass      &
+         &                                                                      +self%factorScalingMass      &
+         &                                                                      /self%factorScalingLength    &
          &                                                                     )
     return
   end function sphericalScalerRadiusFreefallIncreaseRate
@@ -600,6 +610,7 @@ contains
     !!{RST
     Return the peak velocity in the rotation curve for an spherical scaled mass distribution.
     !!}
+    use :: Numerical_Constants_Astronomical, only : gravitationalConstant_internal
     implicit none
     class(massDistributionSphericalScaler), intent(inout) :: self
 
@@ -608,6 +619,9 @@ contains
          &         +self%factorScalingMass                          &
          &         /self%factorScalingLength                        &
          &        )
+    if (self%massDistribution_%isDimensionless())                   &
+         & velocity=+velocity                                       &
+         &          *sqrt(gravitationalConstant_internal)
     return
   end function sphericalScalerVelocityRotationCurveMaximum
 
@@ -670,7 +684,7 @@ contains
        if (mass <= 0.0d0) then
           radius=+0.0d0
        else
-          radius=+self%massDistribution_%radiusCylindricalEnclosingMass(mass          =mass          *self%factorScalingMass)
+          radius=+self%massDistribution_%radiusCylindricalEnclosingMass(mass          =mass          /self%factorScalingMass)
        end if
     else
        radius=+0.0d0

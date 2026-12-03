@@ -63,9 +63,21 @@
 
        M_{\mathrm unres} = M - \sum_{i=0}^N M_i.
 
-    This mass will be accreted in halos spanning a range of masses below the unresolved mass scale, :math:`M_\mathrm{unres}`. We assume the mass function of these unresolved halos follows a power-law, :math:`n(M) \propto M^\delta`, with :math:`\delta = -1.9`. We further assume that the mean orbit energy of an unresolved halo is simply proportional to :math:`M` (i.e. the distribution of orbital parameters is independent of mass), and that the internal energy of an unresolved halo scales as :math:`E_\mathrm{int} \propto M^{5/3+\epsilon}` where the :math:`5/3` exponent is the expected scaling for halos assuming a self-similar structure, and :math:`\epsilon = -0.02` accounts for the non-self-similarity (e.g. that concentration is a function of mass) and was estimated for typical CDM halos.
+    This mass will be accreted in halos spanning a range of masses below the mass scale :math:`M_\mathrm{u} =
+    \min(M_\mathrm{res},M_\mathrm{unres})`, where :math:`M_\mathrm{res}` is the mass resolution of the merger tree: no unresolved
+    halo can be more massive than either the resolution limit or the total unresolved mass. We assume the mass function of these
+    unresolved halos follows a power-law, :math:`n(M) \propto M^\delta`, with :math:`\delta = -1.9`. We further assume that the
+    mean orbit energy of an unresolved halo is simply proportional to :math:`M` (i.e. the distribution of orbital parameters is
+    independent of mass), and that the internal energy of an unresolved halo scales as :math:`E_\mathrm{int} \propto
+    M^{5/3+\epsilon}` where the :math:`5/3` exponent is the expected scaling for halos assuming a self-similar structure, and
+    :math:`\epsilon = -0.02` accounts for the non-self-similarity (e.g. that concentration is a function of mass) and was
+    estimated for typical CDM halos.
 
-    The mean energy (orbital or internal) per unit mass of unresolved halos is then found by averaging these scalings over the mass function. Dividing these by the energy of an unresolved halo of mass :math:`M_\mathrm{unres}` then gives a correction factor that can be applied to the energy computed for halos of :math:`M_\mathrm{res}` to account for the spectrum of unresolved halo masses. That is, for an energy that scales as :math:`x^p` where :math:`x = M/M_0`, the correction factor is:
+    The mean energy (orbital or internal) per unit mass of unresolved halos is then found by averaging these scalings over the
+    mass function. Dividing these by the energy of an unresolved halo of mass :math:`M_\mathrm{u}` then gives a correction factor
+    that can be applied to the energy computed for halos of mass :math:`M_\mathrm{u}` to account for the spectrum of unresolved
+    halo masses. That is, for an energy that scales as :math:`x^p` where :math:`x = M/M_0`, :math:`M_0` is the mass of the primary
+    progenitor, and :math:`x_\mathrm{unres} = M_\mathrm{u}/M_0`, the correction factor is:
 
     .. math::
 
@@ -77,19 +89,23 @@
 
        c_p = \frac{2+\delta}{1+\delta+p} (1+x_\mathrm{unres})^\alpha\, _2\mathrm{F}_1({1+\delta+p,\alpha},{2+\delta+p},-x_\mathrm{unres}).
 
-    We further compute correction factors to account for the fact that this unresolved mass is accreted over some interval of time, during which mean halo properties (e.g. virial density) will evolve. For internal energies we have :math:`E_\mathrm{int} \propto M^2/r \propto M^{5/3}/\rho \propto M^{5/3}/a(t)` where :math:`a(t)` is the expansion factor. If the current halo exists at time :math:`t`, and the primary progenitor at time :math:`t_0`, we therefore compute a correction factor to the midpoint of this interval,
+    We further compute correction factors to account for the fact that this unresolved mass is accreted over some interval of time, during which mean halo properties (e.g. virial density) will evolve. For internal energies we have :math:`E_\mathrm{int} \propto M^2/r \propto M^{5/3}\rho^{1/3} \propto M^{5/3}/a(t)` (as the virial radius :math:`r \propto (M/\rho)^{1/3}`, and the virial density :math:`\rho \propto a^{-3}`), where :math:`a(t)` is the expansion factor. If the current halo exists at time :math:`t`, and the primary progenitor at time :math:`t_0`, we therefore compute a correction factor to the midpoint of this interval,
 
     .. math::
 
        f_\mathrm{int} = \frac{1}{2} \left( 1 + \frac{a(t_0)}{a(t)} \right),
 
-    where the second term in the parentheses is the ratio of the internal energy of a halo of fixed mass at :math:`t` and :math:`t_0`. For orbital energy we expect a scaling :math:`E_\mathrm{orb} \propto M M_\mathrm{host}/r_\mathrm{host} \propto M M_\mathrm{host}^{2/3}/\rho \propto M M_\mathrm{host}^{2/3}/a(t)` where :math:`M_\mathrm{host}` and :math:`r_\mathrm{host}` are the virial mass and radius of the host (current) halo, respectively. Computing a correction factor to the midpoint of the time interval we find,
+    where the second term in the parentheses is the ratio of the internal energy of a halo of fixed mass at :math:`t` and :math:`t_0`. For orbital energy we expect a scaling :math:`E_\mathrm{orb} \propto M M_\mathrm{host}/r_\mathrm{host} \propto M M_\mathrm{host}^{2/3}\rho^{1/3} \propto M M_\mathrm{host}^{2/3}/a(t)` where :math:`M_\mathrm{host}` and :math:`r_\mathrm{host}` are the virial mass and radius of the host (current) halo, respectively. Computing a correction factor to the midpoint of the time interval we find,
 
     .. math::
 
        f_\mathrm{orb} = \frac{1}{2} \left( 1 + \frac{a(t_0)}{a(t)} \left[\frac{M}{M_0}\right]^{2/3} \right).
 
-    We next estimate the mean and root-variance, :math:`\bar{E}_\mathrm{unres}` and :math:`\sigma_\mathrm{unres}`, respectively, of the energy of a halo of mass :math:`M_\mathrm{unres}` via a Monte Carlo approach. We generate :math:`N_\mathrm{MC}=`\ ``[countSampleEnergyUnresolved]`` such halos, each with scale radii set using the fall-back :galacticus-class:`darkMatterHaloScaleClass` object with an added scatter of :math:`\sigma^\prime=`\ ``[scatter]`` dex, and a randomly selected orbit. For each such halo, the energy is computed as
+    We next estimate the mean and root-variance, :math:`\bar{E}_\mathrm{unres}` and :math:`\sigma_\mathrm{unres}`, respectively,
+    of the energy of a halo of mass :math:`M_\mathrm{u}` via a Monte Carlo approach. We generate :math:`N_\mathrm{MC}=`\
+    ``[countSampleEnergyUnresolved]`` such halos, each with scale radii set using the fall-back
+    :galacticus-class:`darkMatterProfileScaleRadiusClass` object (``[darkMatterProfileScaleRadius]``) with an added scatter of
+    :math:`\sigma^\prime=`\ ``[scatter]`` dex, and a randomly selected orbit. For each such halo, the energy is computed as
 
     .. math::
 
@@ -97,40 +113,51 @@
 
     where :math:`u =`\ ``[unresolvedEnergy]``.
 
-    To estimate the deviation from the mean unresolved energy we again consider the contributions from a spectrum of unresolved halo masses. For simplicity we here ignore the internal energies (which are typically small relative to the orbital energy assuming that the unresolved halo masses are small compared to that of the primary progenitor. The mean energy of unresolved halos is then
+    To estimate the deviation from the mean unresolved energy we again consider the contributions from a spectrum of unresolved halo masses. For simplicity we here ignore the internal energies (which are typically small relative to the orbital energy assuming that the unresolved halo masses are small compared to that of the primary progenitor. With the mass function of unresolved halos normalized such that it contains the unresolved mass, :math:`n(x) = (2+\delta) x^\delta` with :math:`x=M/M_\mathrm{unres}`, the mean energy of unresolved halos is then
 
     .. math::
 
-       \epsilon = \bar{E}_\mathrm{unres} \int_0^1 x^{1+a} \mathrm{d}x = \frac{\bar{E}_\mathrm{unres}}{2+a},
+       \epsilon = \bar{E}_\mathrm{unres} (2+\delta) \int_0^1 x^{1+\delta} \mathrm{d}x = \bar{E}_\mathrm{unres},
 
     while the variance in this energy is
 
     .. math::
 
-       \sigma^2_\epsilon = \sigma^2_\mathrm{unres} \int_0^1 x^{2+a} \mathrm{d}x = \frac{\sigma^2_\mathrm{unres}}{3+a}.
+       \sigma^2_\epsilon = \sigma^2_\mathrm{unres} (2+\delta) \int_0^1 x^{2+\delta} \mathrm{d}x = \frac{2+\delta}{3+\delta} \sigma^2_\mathrm{unres}.
 
     The fractional variance is then
 
     .. math::
 
-       \frac{\sigma^2_\epsilon}{\epsilon^2} =\frac{2+a}{3+a} \left(\frac{\sigma_\mathrm{unres}}{\bar{E}_\mathrm{unres}}\right)^2.
+       \frac{\sigma^2_\epsilon}{\epsilon^2} =\frac{2+\delta}{3+\delta} \left(\frac{\sigma_\mathrm{unres}}{\bar{E}_\mathrm{unres}}\right)^2.
 
     We therefore add to the energy of the halo an unresolved contribution of
 
     .. math::
 
-       \bar{E}_\mathrm{unres} \exp\left( \left[ \frac{2+a}{3+a} \left(\frac{\sigma_\mathrm{unres}}{\bar{E}_\mathrm{unres}}\right)^2 + (\sigma_e \log_\mathrm{e}10)^2 \right]^{1/2} \mathcal{N}(0,1) \right).
+       \bar{E}_\mathrm{unres} \exp\left( \left[ \frac{2+\delta}{3+\delta} \left(\frac{\sigma_\mathrm{unres}}{\bar{E}_\mathrm{unres}}\right)^2 + (\sigma_e \log_\mathrm{e}10)^2 \right]^{1/2} \mathcal{N}(0,1) \right).
 
     where :math:`\sigma_\mathrm{e}=`\ ``[scatterExcess]`` accounts for scatter missed by this model.
 
-    The scale radius which corresponds to this energy is then solved for. If the total energy is found to be positive the
-    model has failed (no bound profile corresponds to a positive energy), and the scale radius of the primary progenitor is
-    used unchanged. The number of nodes for which this occurs, as a fraction of those to which the energy model was applied,
-    is reported at the end of the run by ``Johnson2021_Statistics``. The rate of such failures is a function
-    of both mass resolution and power spectrum, so it should be monitored when calibrating this model: it is a bias in
-    precisely the regime of interest.
+    The scale radius which corresponds to this energy is then solved for. If the total energy is found to be positive the model
+    has failed (no bound profile corresponds to a positive energy), and the scale radius of the primary progenitor is used
+    unchanged. The number of nodes for which this occurs, as a fraction of those to which the energy model was applied, is
+    reported at the end of the run by ``Johnson2021_Statistics``. The counts are totals over the whole run, and are never reset:
+    in a task which evaluates many models within one process (such as ``posteriorSample`` with ``galaxyPopulation`` likelihoods)
+    the report is a single total over all of them, and in an MPI run each process reports its own counts. The rate of such
+    failures is a function of both mass resolution and power spectrum, so it should be monitored when calibrating this model: it
+    is a bias in precisely the regime of interest.
 
-    For halos with mass less than :math:`f_\mathrm{res} M_\mathrm{res}`, where :math:`f_\mathrm{res}=`\ ``[factorMassResolution]`` and :math:`M_\mathrm{res}` is the mass resolution of the merger tree, and for any halo which has no progenitors (a leaf node), the scale radius is instead computed using an alternative method\ [#]_. In these cases, the entire extent of the branch for which this criterion applies is first determined. Each halo in this sub-branch is first assigned a scale radius from a fall-back :galacticus-class:`darkMatterHaloScaleClass` object which should be configured to return a *scatter-free* scale radius for halos of given mass and redshift\ [#]_ Then, a correlated set of random, log-normal deviates are applied to the scale radii of these nodes. That is, the scale radius of the :math:`i^\mathrm{th}` node in such a sub-branch will be :math:`r_\mathrm{s} = \bar{r}_{\mathrm{s}, i} 10^{x_i}` where :math:`x_i` is a normally-distributed random variate with mean zero and dispersion :math:`\sigma^\prime=`\ ``[scatter]``. The deviates :math:`x_i` are assumed to be correlated with correlation matrix:
+    For halos with mass less than :math:`f_\mathrm{res} M_\mathrm{res}`, where :math:`f_\mathrm{res}=`\ ``[factorMassResolution]``
+    and :math:`M_\mathrm{res}` is the mass resolution of the merger tree, and for any halo which has no progenitors (a leaf node),
+    the scale radius is instead computed using an alternative method\ [#]_. In these cases, the entire extent of the branch for
+    which this criterion applies is first determined. Each halo in this sub-branch is first assigned a scale radius from a
+    fall-back :galacticus-class:`darkMatterProfileScaleRadiusClass` object (``[darkMatterProfileScaleRadius]``) which should be
+    configured to return a *scatter-free* scale radius for halos of given mass and redshift\ [#]_ Then, a correlated set of
+    random, log-normal deviates are applied to the scale radii of these nodes. That is, the scale radius of the
+    :math:`i^\mathrm{th}` node in such a sub-branch will be :math:`r_\mathrm{s} = \bar{r}_{\mathrm{s}, i} 10^{x_i}` where
+    :math:`x_i` is a normally-distributed random variate with mean zero and dispersion :math:`\sigma^\prime=`\ ``[scatter]``. The
+    deviates :math:`x_i` are assumed to be correlated with correlation matrix:
 
     .. math::
 
@@ -218,7 +245,7 @@ contains
       <name>energyBoost</name>
       <defaultValue>0.797d0</defaultValue>
       <defaultSource>
-      :cite:p:`johnson_random_2021`
+      Best-fit value from the Galacticus halo spin and concentration constraint (https://github.com/galacticusorg/galacticus/wiki/Constraints:-Halo-spins-and-concentrations). This is a recalibration for the modified form of the model implemented here: for their original form :cite:t:`johnson_random_2021` found b=0.673.
       </defaultSource>
       <source>parameters</source>
       <description>
@@ -229,7 +256,7 @@ contains
       <name>massExponent</name>
       <defaultValue>2.168d0</defaultValue>
       <defaultSource>
-      :cite:p:`johnson_random_2021`
+      Best-fit value from the Galacticus halo spin and concentration constraint (https://github.com/galacticusorg/galacticus/wiki/Constraints:-Halo-spins-and-concentrations). This is a recalibration for the modified form of the model implemented here: for their original form :cite:t:`johnson_random_2021` found :math:`\gamma=1.518`.
       </defaultSource>
       <source>parameters</source>
       <description>

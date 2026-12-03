@@ -1071,6 +1071,7 @@
           <xs:enumeration value="draineLi2007"/>
           <xs:enumeration value="richieHensley2026"/>
           <xs:enumeration value="sum"/>
+          <xs:enumeration value="tabulated"/>
          </xs:restriction>
         </xs:simpleType>
        </xs:attribute>
@@ -2055,6 +2056,7 @@
         <xs:simpleType>
          <xs:restriction base="xs:string">
           <xs:enumeration value="PCHPlus"/>
+          <xs:enumeration value="constraintConditioned"/>
           <xs:enumeration value="fakhouri2010"/>
           <xs:enumeration value="generalizedPressSchechter"/>
           <xs:enumeration value="parkinsonColeHelly"/>
@@ -2707,6 +2709,7 @@
           <xs:enumeration value="satelliteDestructionMassThreshold"/>
           <xs:enumeration value="satelliteDynamicalFriction"/>
           <xs:enumeration value="satelliteEvaporationSIDM"/>
+          <xs:enumeration value="satelliteGranule"/>
           <xs:enumeration value="satelliteMassLoss"/>
           <xs:enumeration value="satelliteMergingRadius"/>
           <xs:enumeration value="satelliteMergingRadiusTrigger"/>
@@ -2779,6 +2782,7 @@
           <xs:enumeration value="descendantNode"/>
           <xs:enumeration value="descendants"/>
           <xs:enumeration value="diskHeating"/>
+          <xs:enumeration value="diskTruncationGas"/>
           <xs:enumeration value="dustAttenuation"/>
           <xs:enumeration value="excursion"/>
           <xs:enumeration value="finalDescendant"/>
@@ -2802,6 +2806,7 @@
           <xs:enumeration value="inclination"/>
           <xs:enumeration value="indexBranchTip"/>
           <xs:enumeration value="indexLastHost"/>
+          <xs:enumeration value="indexPostprocessSource"/>
           <xs:enumeration value="indicesHost"/>
           <xs:enumeration value="indicesTree"/>
           <xs:enumeration value="integerList"/>
@@ -3625,6 +3630,7 @@
        <xs:attribute name="value" use="optional">
         <xs:simpleType>
          <xs:restriction base="xs:string">
+          <xs:enumeration value="koppen2018"/>
           <xs:enumeration value="simpleCylindrical"/>
           <xs:enumeration value="simpleSpherical"/>
          </xs:restriction>
@@ -3642,6 +3648,7 @@
         <xs:simpleType>
          <xs:restriction base="xs:string">
           <xs:enumeration value="GSL"/>
+          <xs:enumeration value="philox"/>
          </xs:restriction>
         </xs:simpleType>
        </xs:attribute>
@@ -4275,11 +4282,13 @@
           <xs:enumeration value="intergalacticMediumState"/>
           <xs:enumeration value="localGroupDatabase"/>
           <xs:enumeration value="massFunctionCovariance"/>
+          <xs:enumeration value="mergerTreeBranchingMoments"/>
           <xs:enumeration value="mergerTreeFileBuilder"/>
           <xs:enumeration value="mergingHaloOrbitDistribution"/>
           <xs:enumeration value="multi"/>
           <xs:enumeration value="posteriorSample"/>
           <xs:enumeration value="postprocessForests"/>
+          <xs:enumeration value="postprocessOutputs"/>
           <xs:enumeration value="powerSpectra"/>
           <xs:enumeration value="radiativeTransfer"/>
           <xs:enumeration value="report"/>
@@ -4471,6 +4480,22 @@
     <xs:anyAttribute processContents="lax"/>
    </xs:complexType>
   </xs:element>
+  <xs:element name="burstCriterion">
+   <xs:complexType mixed="true">
+    <xs:sequence>
+     <xs:any minOccurs="0" maxOccurs="unbounded" processContents="lax"/>
+    </xs:sequence>
+       <xs:attribute name="value" use="optional">
+        <xs:simpleType>
+         <xs:restriction base="xs:string">
+          <xs:enumeration value="bulgeToTotal"/>
+          <xs:enumeration value="massRatio"/>
+         </xs:restriction>
+        </xs:simpleType>
+       </xs:attribute>
+    <xs:anyAttribute processContents="lax"/>
+   </xs:complexType>
+  </xs:element>
   <xs:element name="componentType">
    <xs:complexType mixed="true">
     <xs:sequence>
@@ -4545,6 +4570,22 @@
     <xs:anyAttribute processContents="lax"/>
    </xs:complexType>
   </xs:element>
+  <xs:element name="densityContrastMethod">
+   <xs:complexType mixed="true">
+    <xs:sequence>
+     <xs:any minOccurs="0" maxOccurs="unbounded" processContents="lax"/>
+    </xs:sequence>
+       <xs:attribute name="value" use="optional">
+        <xs:simpleType>
+         <xs:restriction base="xs:string">
+          <xs:enumeration value="critical200"/>
+          <xs:enumeration value="virial"/>
+         </xs:restriction>
+        </xs:simpleType>
+       </xs:attribute>
+    <xs:anyAttribute processContents="lax"/>
+   </xs:complexType>
+  </xs:element>
   <xs:element name="densityContrastRelativeTo">
    <xs:complexType mixed="true">
     <xs:sequence>
@@ -4555,6 +4596,22 @@
          <xs:restriction base="xs:string">
           <xs:enumeration value="critical"/>
           <xs:enumeration value="mean"/>
+         </xs:restriction>
+        </xs:simpleType>
+       </xs:attribute>
+    <xs:anyAttribute processContents="lax"/>
+   </xs:complexType>
+  </xs:element>
+  <xs:element name="densityProfileMethod">
+   <xs:complexType mixed="true">
+    <xs:sequence>
+     <xs:any minOccurs="0" maxOccurs="unbounded" processContents="lax"/>
+    </xs:sequence>
+       <xs:attribute name="value" use="optional">
+        <xs:simpleType>
+         <xs:restriction base="xs:string">
+          <xs:enumeration value="NFW"/>
+          <xs:enumeration value="einasto"/>
          </xs:restriction>
         </xs:simpleType>
        </xs:attribute>

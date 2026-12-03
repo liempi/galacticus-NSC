@@ -33,7 +33,7 @@ module Node_Component_Spheroid_Standard
   use :: Satellite_Merging_Remnant_Sizes , only : mergerRemnantSizeClass
   use :: Star_Formation_Histories        , only : starFormationHistory                        , starFormationHistoryClass
   use :: Stellar_Population_Properties   , only : stellarPopulationPropertiesClass
-  use :: Node_Components_Galactic_Shared , only : Node_Component_Spheroid_Standard_Post_Evolve
+  use :: Node_Components_Galactic_Shared , only : Node_Component_Spheroid_Standard_Post_Evolve, Node_Component_Disk_Gas_Arrive
   implicit none
   private
   public :: Node_Component_Spheroid_Standard_Initialize         , Node_Component_Spheroid_Standard_Scale_Set                 , &
@@ -356,6 +356,13 @@ contains
         </default>
        </objectBuilder>
        !!]
+       ! Heating of the spheroid along with the dark matter of its host halo can not be combined with other tidal heating of the
+       ! spheroid, which would double count the heating.
+       if (galacticComponentHeating_%isActive()) then
+          !![
+          <modelExclusive name="spheroid:tidalHeating" description="tidal heating of spheroids along with the dark matter of their host halos by the spheroid component's `galacticComponentHeating` class (set &lt;galacticComponentHeating value=&quot;none&quot;/&gt; for the spheroid component to disable it)"/>
+          !!]
+       end if
        ! Validate the disk mass distribution.
        select type (massDistributionStellar_)
        class is (massDistributionSpherical)
@@ -1002,6 +1009,7 @@ contains
        ! Move gas material within the host if necessary.
        select case (destinationGasHost%ID)
        case (destinationMergerDisk   %ID)
+          call Node_Component_Disk_Gas_Arrive(diskHost,spheroidHost%massGas())
           call diskHost    %        massGasSet(                                 &
                &                                diskHost    %massGas        ()  &
                &                               +spheroidHost%massGas        ()  &
@@ -1173,6 +1181,7 @@ contains
           ! Move the gas component of the standard spheroid to the host.
           select case (destinationGasSatellite%ID)
           case (destinationMergerDisk   %ID)
+             call Node_Component_Disk_Gas_Arrive(diskHost,spheroid%massGas())
              call     diskHost%        massGasSet(                                 &
                   &                                diskHost    %        massGas()  &
                   &                               +spheroid%            massGas()  &

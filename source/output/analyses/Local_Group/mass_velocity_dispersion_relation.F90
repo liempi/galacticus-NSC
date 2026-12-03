@@ -17,9 +17,13 @@
 !!    You should have received a copy of the GNU General Public License
 !!    along with Galacticus.  If not, see <http://www.gnu.org/licenses/>.
 
+!+    Contributions to this file made by: Andrew Benson, Claude.
+
   !!{RST
   Implements an output analysis class that computes mass-velocity dispersion relations for Local Group satellite galaxies.
   !!}
+
+  use :: Cosmology_Parameters, only : cosmologyParametersClass
 
   !![
   <outputAnalysis name="outputAnalysisLocalGroupMassVelocityDispersionRelation" docformat="rst">
@@ -36,6 +40,7 @@
      class           (outputAnalysisClass        ), pointer                     :: outputAnalysis_                                        => null()
      class           (outputTimesClass           ), pointer                     :: outputTimes_                                           => null()
      class           (darkMatterHaloScaleClass   ), pointer                     :: darkMatterHaloScale_                                   => null()
+     class           (cosmologyParametersClass   ), pointer                     :: cosmologyParameters_                                   => null()
      double precision                             , allocatable  , dimension(:) :: randomErrorPolynomialCoefficient                                , systematicErrorPolynomialCoefficient, &
           &                                                                        velocityDispersionSystematicErrorPolynomialCoefficient
      integer                                                                    :: covarianceBinomialBinsPerDecade
@@ -73,6 +78,7 @@ contains
     type            (inputParameters                                       ), intent(inout)               :: parameters
     class           (outputTimesClass                                      ), pointer                     :: outputTimes_
     class           (darkMatterHaloScaleClass                              ), pointer                     :: darkMatterHaloScale_
+    class           (cosmologyParametersClass                              ), pointer                     :: cosmologyParameters_
     double precision                                                        , allocatable  , dimension(:) :: randomErrorPolynomialCoefficient                      , systematicErrorPolynomialCoefficient, &
          &                                                                                                   velocityDispersionSystematicErrorPolynomialCoefficient
     integer                                                                                               :: covarianceBinomialBinsPerDecade
@@ -167,17 +173,19 @@ contains
     </inputParameter>
     <objectBuilder class="outputTimes"         name="outputTimes_"         source="parameters"/>
     <objectBuilder class="darkMatterHaloScale" name="darkMatterHaloScale_" source="parameters"/>
+    <objectBuilder class="cosmologyParameters" name="cosmologyParameters_" source="parameters"/>
     !!]
-    self=outputAnalysisLocalGroupMassVelocityDispersionRelation(outputTimes_,darkMatterHaloScale_,enumerationPositionTypeEncode(positionType,includesPrefix=.false.),randomErrorMinimum,randomErrorMaximum,randomErrorPolynomialCoefficient,systematicErrorPolynomialCoefficient,velocityDispersionSystematicErrorPolynomialCoefficient,covarianceBinomialBinsPerDecade,covarianceBinomialMassHaloMinimum,covarianceBinomialMassHaloMaximum)
+    self=outputAnalysisLocalGroupMassVelocityDispersionRelation(outputTimes_,darkMatterHaloScale_,cosmologyParameters_,enumerationPositionTypeEncode(positionType,includesPrefix=.false.),randomErrorMinimum,randomErrorMaximum,randomErrorPolynomialCoefficient,systematicErrorPolynomialCoefficient,velocityDispersionSystematicErrorPolynomialCoefficient,covarianceBinomialBinsPerDecade,covarianceBinomialMassHaloMinimum,covarianceBinomialMassHaloMaximum)
     !![
     <inputParametersValidate source="parameters"/>
     <objectDestructor name="outputTimes_"        />
     <objectDestructor name="darkMatterHaloScale_"/>
+    <objectDestructor name="cosmologyParameters_"/>
     !!]
     return
   end function localGroupMassVelocityDispersionRelationConstructorParameters
 
-  function localGroupMassVelocityDispersionRelationConstructorInternal(outputTimes_,darkMatterHaloScale_,positionType,randomErrorMinimum,randomErrorMaximum,randomErrorPolynomialCoefficient,systematicErrorPolynomialCoefficient,velocityDispersionSystematicErrorPolynomialCoefficient,covarianceBinomialBinsPerDecade,covarianceBinomialMassHaloMinimum,covarianceBinomialMassHaloMaximum) result (self)
+  function localGroupMassVelocityDispersionRelationConstructorInternal(outputTimes_,darkMatterHaloScale_,cosmologyParameters_,positionType,randomErrorMinimum,randomErrorMaximum,randomErrorPolynomialCoefficient,systematicErrorPolynomialCoefficient,velocityDispersionSystematicErrorPolynomialCoefficient,covarianceBinomialBinsPerDecade,covarianceBinomialMassHaloMinimum,covarianceBinomialMassHaloMaximum) result (self)
     !!{RST
     Constructor for the :galacticus-class:`outputAnalysisLocalGroupMassVelocityDispersionRelation` output analysis class for internal use.
     !!}
@@ -209,6 +217,7 @@ contains
     type            (enumerationPositionTypeType                           ), intent(in   )                 :: positionType
     class           (outputTimesClass                                      ), intent(inout), target         :: outputTimes_
     class           (darkMatterHaloScaleClass                              ), intent(in   ), target         :: darkMatterHaloScale_
+    class           (cosmologyParametersClass                              ), intent(in   ), target         :: cosmologyParameters_
     type            (nodePropertyExtractorMassStellar                      )               , pointer        :: nodePropertyExtractor_
     type            (nodePropertyExtractorScalarizer                       )               , pointer        :: outputAnalysisWeightPropertyScalarizer_
     type            (nodePropertyExtractorVelocityDispersion               )               , pointer        :: outputAnalysisWeightPropertyExtractor_
@@ -242,7 +251,7 @@ contains
          &                                                                                                     velocityDispersionMinimum                       =+1.0d-3
     integer         (c_size_t                                              ), parameter                     :: binCount                                        = 7_c_size_t, bufferCountMinimum                                   = 5_c_size_t
     double precision                                                        , parameter                     :: massMinimum                                     =+1.0d+3    , massMaximum                                          = 1.00d+9   , &
-         &                                                                                                     radiusOuter                                     =+3.0d-1    , sizeUncertaintyDefault                               = 0.25d+0
+         &                                                                                                     radiusOuter                                     =+3.0d-1    , velocityDispersionUncertaintyDefault                 = 0.25d+0
     logical                                                                 , parameter                     :: likelihoodNormalize                             =.false.
     integer         (c_size_t                                              )                                :: i                                                           , j                                                                , &
          &                                                                                                     bufferCount                                                 , binCountNonZero
@@ -251,7 +260,7 @@ contains
     type            (varying_string                                        )               , dimension(1)   :: radiusSpecifier
     type            (outputAnalysisTargetDataStandard)                              :: outputAnalysisTargetData_
     !![
-    <constructorAssign variables="*outputTimes_, *darkMatterHaloScale_, randomErrorPolynomialCoefficient, systematicErrorPolynomialCoefficient, velocityDispersionSystematicErrorPolynomialCoefficient, covarianceBinomialMassHaloMinimum, covarianceBinomialMassHaloMaximum, randomErrorMinimum, randomErrorMaximum, positionType"/>
+    <constructorAssign variables="*outputTimes_, *darkMatterHaloScale_, *cosmologyParameters_, randomErrorPolynomialCoefficient, systematicErrorPolynomialCoefficient, velocityDispersionSystematicErrorPolynomialCoefficient, covarianceBinomialBinsPerDecade, covarianceBinomialMassHaloMinimum, covarianceBinomialMassHaloMaximum, randomErrorMinimum, randomErrorMaximum, positionType"/>
     !!]
 
     ! Construct mass bins.
@@ -277,9 +286,10 @@ contains
     where (isPresentVelocityDispersions)
        velocityDispersionsTarget             =log10(velocityDispersionsTarget)
     end where
-    ! Where velocityDispersions have no uncertainty, assign a default one.
+    ! Where velocity dispersions have no uncertainty, assign a default one. The default is a fractional uncertainty, converted to an
+    ! uncertainty in the logarithm in the same way as measured uncertainties above.
     where (isPresentVelocityDispersions .and. .not.isPresentVelocityDispersionsUncertainties)
-       velocityDispersionsUncertaintiesTarget=sizeUncertaintyDefault*log(10.0d0)
+       velocityDispersionsUncertaintiesTarget=velocityDispersionUncertaintyDefault/log(10.0d0)
     end where
     ! Build the target dataset.
     allocate(countTarget                      (binCount         ))
@@ -342,7 +352,7 @@ contains
     allocate(outputAnalysisWeightPropertyExtractor_                )
     radiusSpecifier(1)=var_str('stellarMassFraction{0.5}:all:galactic:lineOfSight:1.0')
     !![
-    <referenceConstruct object="outputAnalysisWeightPropertyExtractor_"                 constructor="nodePropertyExtractorVelocityDispersion        (radiusSpecifier,.false.,.false.,toleranceRelative,darkMatterHaloScale_                           )"/>
+    <referenceConstruct object="outputAnalysisWeightPropertyExtractor_"                 constructor="nodePropertyExtractorVelocityDispersion        (radiusSpecifier,.false.,.false.,toleranceRelative,darkMatterHaloScale_,cosmologyParameters_       )"/>
     !!]
     allocate(outputAnalysisWeightPropertyScalarizer_               )
     !![
@@ -561,6 +571,7 @@ contains
     <objectDestructor name="self%outputAnalysis_"     />
     <objectDestructor name="self%outputTimes_"        />
     <objectDestructor name="self%darkMatterHaloScale_"/>
+    <objectDestructor name="self%cosmologyParameters_"/>
     !!]
     return
   end subroutine localGroupMassVelocityDispersionRelationDestructor

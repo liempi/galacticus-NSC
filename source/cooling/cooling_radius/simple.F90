@@ -17,6 +17,8 @@
 !!    You should have received a copy of the GNU General Public License
 !!    along with Galacticus.  If not, see <http://www.gnu.org/licenses/>.
 
+!+    Contributions to this file made by: Andrew Benson, Claude.
+
   !!{RST
   Implementation of a simple cooling radius class.
   !!}
@@ -56,12 +58,15 @@
   end interface coolingRadiusSimple
 
   ! Module scope variables used in root finding.
-  class           (coolingRadiusSimple), pointer :: self_
-  type            (treeNode           ), pointer :: node_
-  double precision                               :: coolingTimeAvailable_
-  type            (abundances         )          :: abundancesGas_
-  type            (chemicalAbundances )          :: fractionsChemical_
+  class           (coolingRadiusSimple), pointer   :: self_
+  type            (treeNode           ), pointer   :: node_
+  double precision                                 :: coolingTimeAvailable_
+  type            (abundances         )            :: abundancesGas_
+  type            (chemicalAbundances )            :: fractionsChemical_
   !$omp threadprivate(self_,node_,coolingTimeAvailable_,abundancesGas_,fractionsChemical_)
+
+  ! Tolerances used in root finding.
+  double precision                     , parameter :: toleranceAbsolute    =0.0d0, toleranceRelative=1.0d-6
 
 contains
 
@@ -101,7 +106,6 @@ contains
     class           (cosmologyFunctionsClass  ), intent(in   ), target :: cosmologyFunctions_
     class           (coolingTimeAvailableClass), intent(in   ), target :: coolingTimeAvailable_
     class           (coolingTimeClass         ), intent(in   ), target :: coolingTime_
-    double precision                           , parameter             :: toleranceAbsolute    =0.0d0, toleranceRelative=1.0d-6
     !![
     <constructorAssign variables="*cosmologyFunctions_, *coolingTimeAvailable_, *coolingTime_"/>
     !!]
@@ -135,7 +139,28 @@ contains
     return
   end subroutine simpleDestructor
 
-  double precision function simpleRadiusGrowthRate(self,node)
+  double precision function simpleRadiusGrowthRate(self,node,time)
+    !!{RST
+    Return the growth rate of the cooling radius. If ``time`` is given, results are computed at that time, and are not memoized (as
+    ``node`` may then be a formation node, which shares the unique ID of its host node but not its structure).
+    !!}
+    use :: Kind_Numbers, only : kind_int8
+    implicit none
+    class           (coolingRadiusSimple), intent(inout)           :: self
+    type            (treeNode           ), intent(inout)           :: node
+    double precision                     , intent(in   ), optional :: time
+
+    if (present(time)) then
+       call self%calculationReset(node,-1_kind_int8)
+       simpleRadiusGrowthRate=simpleRadiusGrowthRateEvaluate(self,node,time)
+       call self%calculationReset(node,-1_kind_int8)
+    else
+       simpleRadiusGrowthRate=simpleRadiusGrowthRateEvaluate(self,node     )
+    end if
+    return
+  end function simpleRadiusGrowthRate
+
+  double precision function simpleRadiusGrowthRateEvaluate(self,node,time)
     !!{RST
     Returns the cooling radius growth rate (in Mpc/Gyr) in the hot atmosphere.
     !!}
@@ -144,19 +169,20 @@ contains
     use :: Coordinates               , only : coordinateSpherical  , assignment(=)
     use :: Galactic_Structure_Options, only : componentTypeHotHalo , massTypeGaseous
     implicit none
-    class           (coolingRadiusSimple        ), intent(inout) :: self
-    type            (treeNode                   ), intent(inout) :: node
-    class           (nodeComponentBasic         ), pointer       :: basic
-    class           (nodeComponentHotHalo       ), pointer       :: hotHalo
-    class           (massDistributionClass      ), pointer       :: massDistribution_
-    class           (kinematicsDistributionClass), pointer       :: kinematicsDistribution_
-    type            (coordinateSpherical        )                :: coordinates
-    double precision                                             :: coolingRadius                   , coolingTimeAvailable      , &
-         &                                                          coolingTimeAvailableIncreaseRate, coolingTimeDensityLogSlope, &
-         &                                                          coolingTimeTemperatureLogSlope  , density                   , &
-         &                                                          densityLogSlope                 , outerRadius               , &
-         &                                                          temperature                     , temperatureLogSlope       , &
-         &                                                          slope
+    class           (coolingRadiusSimple        ), intent(inout)           :: self
+    type            (treeNode                   ), intent(inout)           :: node
+    double precision                             , intent(in   ), optional :: time
+    class           (nodeComponentBasic         ), pointer                 :: basic
+    class           (nodeComponentHotHalo       ), pointer                 :: hotHalo
+    class           (massDistributionClass      ), pointer                 :: massDistribution_
+    class           (kinematicsDistributionClass), pointer                 :: kinematicsDistribution_
+    type            (coordinateSpherical        )                          :: coordinates
+    double precision                                                       :: coolingRadius                   , coolingTimeAvailable      , &
+         &                                                                    coolingTimeAvailableIncreaseRate, coolingTimeDensityLogSlope, &
+         &                                                                    coolingTimeTemperatureLogSlope  , density                   , &
+         &                                                                    densityLogSlope                 , outerRadius               , &
+         &                                                                    temperature                     , temperatureLogSlope       , &
+         &                                                                    slope
 
     ! Check if node differs from previous one for which we performed calculations.
     if (node%uniqueID() /= self%lastUniqueID) call self%calculationReset(node,node%uniqueID())
@@ -169,14 +195,18 @@ contains
        ! Get the outer radius.
        outerRadius=hotHalo%outerRadius()
        ! Get the cooling radius.
-       coolingRadius=self%radius(node)
+       coolingRadius=self%radius(node,time)
        ! Check if cooling radius has reached the outer radius.
        if (coolingRadius >= outerRadius) then
           self%radiusGrowthRateStored=0.0d0
        else
           ! Set epoch for radiation field.
           basic => node%basic()
-          call self%radiation%timeSet(basic%time())
+          if (present(time)) then
+             call self%radiation%timeSet(time        )
+          else
+             call self%radiation%timeSet(basic%time())
+          end if
           ! Get density and temperature  at the cooling radius, plus their gradients.
           coordinates             =  [coolingRadius,0.0d0,0.0d0]
           massDistribution_       => node                   %massDistribution              (componentTypeHotHalo,massTypeGaseous)
@@ -190,8 +220,8 @@ contains
 	  <objectDestructor name="kinematicsDistribution_"/>
           !!]          
           ! Get the time available for cooling in node and its rate of increase.
-          coolingTimeAvailable            =self%coolingTimeAvailable_%timeAvailable            (node)
-          coolingTimeAvailableIncreaseRate=self%coolingTimeAvailable_%timeAvailableIncreaseRate(node)
+          coolingTimeAvailable            =self%coolingTimeAvailable_%timeAvailable            (node,time)
+          coolingTimeAvailableIncreaseRate=self%coolingTimeAvailable_%timeAvailableIncreaseRate(node,time)
           ! Get gradients of cooling time with density and temperature.
           coolingTimeDensityLogSlope    =self%coolingTime_%gradientDensityLogarithmic    (node,temperature,density,abundancesGas_,fractionsChemical_*density,self%radiation)
           coolingTimeTemperatureLogSlope=self%coolingTime_%gradientTemperatureLogarithmic(node,temperature,density,abundancesGas_,fractionsChemical_*density,self%radiation)
@@ -200,9 +230,9 @@ contains
              slope                      =+    densityLogSlope*coolingTimeDensityLogSlope     &
                   &                      +temperatureLogSlope*coolingTimeTemperatureLogSlope
              if (slope /= 0.0d0) then
-                self%radiusGrowthRateStored=+coolingRadius                                      &
-                     &                      /coolingTimeAvailable                               &
-                     &                      *coolingTimeAvailableIncreaseRate                   &
+                self%radiusGrowthRateStored=+coolingRadius                                   &
+                     &                      /coolingTimeAvailable                            &
+                     &                      *coolingTimeAvailableIncreaseRate                &
                      &                      /slope
              else
                 ! The slope of the cooling radius vs. time available curve can be zero in cases where there are discontinuities in
@@ -215,23 +245,45 @@ contains
        end if
     end if
     ! Return the stored value.
-    simpleRadiusGrowthRate=self%radiusGrowthRateStored
+    simpleRadiusGrowthRateEvaluate=self%radiusGrowthRateStored
     return
-  end function simpleRadiusGrowthRate
+  end function simpleRadiusGrowthRateEvaluate
 
-  double precision function simpleRadius(self,node)
+  double precision function simpleRadius(self,node,time)
+    !!{RST
+    Return the cooling radius. If ``time`` is given, results are computed at that time, and are not memoized (as
+    ``node`` may then be a formation node, which shares the unique ID of its host node but not its structure).
+    !!}
+    use :: Kind_Numbers, only : kind_int8
+    implicit none
+    class           (coolingRadiusSimple), intent(inout), target   :: self
+    type            (treeNode           ), intent(inout), target   :: node
+    double precision                     , intent(in   ), optional :: time
+
+    if (present(time)) then
+       call self%calculationReset(node,-1_kind_int8)
+       simpleRadius=simpleRadiusEvaluate(self,node,time)
+       call self%calculationReset(node,-1_kind_int8)
+    else
+       simpleRadius=simpleRadiusEvaluate(self,node)
+    end if
+    return
+  end function simpleRadius
+
+  double precision function simpleRadiusEvaluate(self,node,time)
     !!{RST
     Return the cooling radius in the simple model.
     !!}
     use :: Galacticus_Nodes, only : nodeComponentBasic, nodeComponentHotHalo, treeNode
     implicit none
-    class           (coolingRadiusSimple ), intent(inout), target :: self
-    type            (treeNode            ), intent(inout), target :: node
-    class           (nodeComponentBasic  ), pointer               :: basic
-    class           (nodeComponentHotHalo), pointer               :: hotHalo
-    double precision                      , parameter             :: zeroRadius =0.0d0
-    double precision                                              :: outerRadius      , rootZero, &
-         &                                                           rootOuter
+    class           (coolingRadiusSimple ), intent(inout), target   :: self
+    type            (treeNode            ), intent(inout), target   :: node
+    double precision                      , intent(in   ), optional :: time
+    class           (nodeComponentBasic  ), pointer                 :: basic
+    class           (nodeComponentHotHalo), pointer                 :: hotHalo
+    double precision                      , parameter               :: zeroRadius =0.0d0
+    double precision                                                :: outerRadius      , rootZero, &
+         &                                                             rootOuter
 
     ! Check if node differs from previous one for which we performed calculations.
     if (node%uniqueID() /= self%lastUniqueID) call self%calculationReset(node,node%uniqueID())
@@ -240,42 +292,51 @@ contains
        ! Flag that cooling radius is now computed.
        self%radiusComputed=.true.
        ! Get the time available for cooling in node.
-       coolingTimeAvailable_=self%coolingTimeAvailable_%timeAvailable(node)
+       coolingTimeAvailable_=self%coolingTimeAvailable_%timeAvailable(node,time)
        ! Get node components.
        hotHalo => node%hotHalo()
        ! Get the abundances and chemicals for this node.
        call self%hotHaloComposition(node,abundancesGas_,fractionsChemical_)
        ! Set epoch for radiation field.
        basic => node%basic()
-       call self%radiation%timeSet(basic%time())
+       if (present(time)) then
+          call self%radiation%timeSet(time        )
+       else
+          call self%radiation%timeSet(basic%time())
+       end if
        ! Set module-scope pointers.
        self_ => self
        node_ => node
-       ! Check if cooling time at hot halo outer radius is reached.
+       ! Check if cooling time at hot halo outer radius is reached. The time available for cooling can be limited to the cooling time at
+       ! the outer radius once the entire hot halo is able to cool (see the "coolingEnergyRadiated" node operator), so the two are
+       ! then equal up to rounding errors. Therefore, any difference within the tolerance of the root finder is treated as the outer
+       ! radius having been reached. Otherwise, if the cooling time is independent of radius (as it is when Compton cooling
+       ! dominates), the root function would be zero (up to rounding errors) at all radii, and a cooling radius of zero could be
+       ! returned instead.
        outerRadius=hotHalo%outerRadius()
        rootOuter  =coolingRadiusRoot(outerRadius)
-       if (rootOuter < 0.0d0) then
+       if (rootOuter <= toleranceRelative*coolingTimeAvailable_) then
           ! Cooling time available exceeds cooling time at outer radius radius, return outer radius.
-          self%radiusStored=outerRadius
-          simpleRadius     =self%radiusStored
+          self%radiusStored   =     outerRadius
+          simpleRadiusEvaluate=self%radiusStored
           return
        end if
        ! Check if cooling time at halo center is reached.
        rootZero=coolingRadiusRoot(zeroRadius)
        if (rootZero > 0.0d0) then
           ! Cooling time at halo center exceeds the time available, return zero radius.
-          self%radiusStored=zeroRadius
-          simpleRadius     =self%radiusStored
+          self%radiusStored   =     zeroRadius
+          simpleRadiusEvaluate=self%radiusStored
           return
        end if
        ! Cooling radius is between zero and outer radii. Search for the cooling radius.
-       self%radiusStored=self%finder      %find(rootRange=[zeroRadius,outerRadius],rootRangeValues=[rootZero,rootOuter])
-       simpleRadius     =self%radiusStored
+       self%radiusStored      =self%finder      %find(rootRange=[zeroRadius,outerRadius],rootRangeValues=[rootZero,rootOuter])
+       simpleRadiusEvaluate   =self%radiusStored
     else
-       simpleRadius     =self%radiusStored
+       simpleRadiusEvaluate   =self%radiusStored
     end if
     return
-  end function simpleRadius
+  end function simpleRadiusEvaluate
 
   double precision function coolingRadiusRoot(radius)
     !!{RST

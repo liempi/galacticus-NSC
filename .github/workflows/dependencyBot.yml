@@ -16,30 +16,29 @@ jobs:
       appid: ${{ secrets.DEPLOY_APP_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         if: ${{ env.appid != '' }}
         id: generate-token
         with:
           client-id: ${{ secrets.DEPLOY_APP_ID }}
           private-key: ${{ secrets.DEPLOY_APP_PRIVATE_KEY }}
-      - uses: reviewdog/action-depup@99f7aecf3e4d06d5a3faf190dae5dc79ac530b5a # v1
+      - uses: reviewdog/action-depup@a03fa2103b273193becba8cca43a992b9173f5dc # v1
         if: ${{ env.appid != '' }}
         id: depup
         with:
           file: aux/dependencies.yml
           version_name: camb
           repo: cmbant/CAMB
-      - name: Guard against overwriting human commits
+      - name: Skip if the dependency branch (and so its PR) already exists
         if: ${{ env.appid != '' }}
         id: guard
         uses: ./.github/actions/dependencyBranchGuard
         with:
           branch: depup/${{ steps.depup.outputs.repo }}
-          base: ${{ github.ref_name }}
           token: ${{ steps.generate-token.outputs.token }}
       - name: Create Pull Request
         if: ${{ env.appid != '' && steps.guard.outputs.skip != 'true' }}
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           title: "fix(deps): update ${{ steps.depup.outputs.repo }} to ${{ steps.depup.outputs.latest }}"
           commit-message: "fix(deps): update ${{ steps.depup.outputs.repo }} to ${{ steps.depup.outputs.latest }}"
@@ -56,30 +55,29 @@ jobs:
       appid: ${{ secrets.DEPLOY_APP_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         if: ${{ env.appid != '' }}
         id: generate-token
         with:
           client-id: ${{ secrets.DEPLOY_APP_ID }}
           private-key: ${{ secrets.DEPLOY_APP_PRIVATE_KEY }}
-      - uses: reviewdog/action-depup@99f7aecf3e4d06d5a3faf190dae5dc79ac530b5a # v1
+      - uses: reviewdog/action-depup@a03fa2103b273193becba8cca43a992b9173f5dc # v1
         if: ${{ env.appid != '' }}
         id: depup
         with:
           file: aux/dependencies.yml
           version_name: forutils
           repo: cmbant/forutils
-      - name: Guard against overwriting human commits
+      - name: Skip if the dependency branch (and so its PR) already exists
         if: ${{ env.appid != '' }}
         id: guard
         uses: ./.github/actions/dependencyBranchGuard
         with:
           branch: depup/${{ steps.depup.outputs.repo }}
-          base: ${{ github.ref_name }}
           token: ${{ steps.generate-token.outputs.token }}
       - name: Create Pull Request
         if: ${{ env.appid != '' && steps.guard.outputs.skip != 'true' }}
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           title: "fix(deps): update ${{ steps.depup.outputs.repo }} to ${{ steps.depup.outputs.latest }}"
           commit-message: "fix(deps): update ${{ steps.depup.outputs.repo }} to ${{ steps.depup.outputs.latest }}"
@@ -96,13 +94,13 @@ jobs:
       appid: ${{ secrets.DEPLOY_APP_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         if: ${{ env.appid != '' }}
         id: generate-token
         with:
           client-id: ${{ secrets.DEPLOY_APP_ID }}
           private-key: ${{ secrets.DEPLOY_APP_PRIVATE_KEY }}
-      - uses: reviewdog/action-depup@99f7aecf3e4d06d5a3faf190dae5dc79ac530b5a # v1
+      - uses: reviewdog/action-depup@a03fa2103b273193becba8cca43a992b9173f5dc # v1
         if: ${{ env.appid != '' }}
         id: depup
         with:
@@ -110,17 +108,16 @@ jobs:
           version_name: class
           repo: lesgourg/class_public
           tag: true
-      - name: Guard against overwriting human commits
+      - name: Skip if the dependency branch (and so its PR) already exists
         if: ${{ env.appid != '' }}
         id: guard
         uses: ./.github/actions/dependencyBranchGuard
         with:
           branch: depup/${{ steps.depup.outputs.repo }}
-          base: ${{ github.ref_name }}
           token: ${{ steps.generate-token.outputs.token }}
       - name: Create Pull Request
         if: ${{ env.appid != '' && steps.guard.outputs.skip != 'true' }}
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           title: "fix(deps): update ${{ steps.depup.outputs.repo }} to ${{ steps.depup.outputs.latest }}"
           commit-message: "fix(deps): update ${{ steps.depup.outputs.repo }} to ${{ steps.depup.outputs.latest }}"
@@ -137,30 +134,29 @@ jobs:
       appid: ${{ secrets.DEPLOY_APP_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         if: ${{ env.appid != '' }}
         id: generate-token
         with:
           client-id: ${{ secrets.DEPLOY_APP_ID }}
           private-key: ${{ secrets.DEPLOY_APP_PRIVATE_KEY }}
-      - uses: reviewdog/action-depup@99f7aecf3e4d06d5a3faf190dae5dc79ac530b5a # v1
+      - uses: reviewdog/action-depup@a03fa2103b273193becba8cca43a992b9173f5dc # v1
         if: ${{ env.appid != '' }}
         id: depup
         with:
           file: aux/dependencies.yml
           version_name: fsps
           repo: cconroy20/fsps
-      - name: Guard against overwriting human commits
+      - name: Skip if the dependency branch (and so its PR) already exists
         if: ${{ env.appid != '' }}
         id: guard
         uses: ./.github/actions/dependencyBranchGuard
         with:
           branch: depup/${{ steps.depup.outputs.repo }}
-          base: ${{ github.ref_name }}
           token: ${{ steps.generate-token.outputs.token }}
       - name: Create Pull Request
         if: ${{ env.appid != '' && steps.guard.outputs.skip != 'true' }}
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           title: "fix(deps): update ${{ steps.depup.outputs.repo }} to ${{ steps.depup.outputs.latest }}"
           commit-message: "fix(deps): update ${{ steps.depup.outputs.repo }} to ${{ steps.depup.outputs.latest }}"
@@ -177,7 +173,7 @@ jobs:
       appid: ${{ secrets.DEPLOY_APP_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         if: ${{ env.appid != '' }}
         id: generate-token
         with:
@@ -196,17 +192,16 @@ jobs:
           fi
           echo "latest=${versionFull}" >> "$GITHUB_OUTPUT"
           echo "branch=cloudy" >> "$GITHUB_OUTPUT"
-      - name: Guard against overwriting human commits
+      - name: Skip if the dependency branch (and so its PR) already exists
         if: ${{ env.appid != '' }}
         id: guard
         uses: ./.github/actions/dependencyBranchGuard
         with:
           branch: depup/${{ steps.depup.outputs.branch }}
-          base: ${{ github.ref_name }}
           token: ${{ steps.generate-token.outputs.token }}
       - name: Create Pull Request
         if: ${{ env.appid != '' && steps.guard.outputs.skip != 'true' }}
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           title: "fix(deps): update ${{ steps.depup.outputs.branch }} to ${{ steps.depup.outputs.latest }}"
           commit-message: "fix(deps): update ${{ steps.depup.outputs.branch }} to ${{ steps.depup.outputs.latest }}"
@@ -223,30 +218,29 @@ jobs:
       appid: ${{ secrets.DEPLOY_APP_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         if: ${{ env.appid != '' }}
         id: generate-token
         with:
           client-id: ${{ secrets.DEPLOY_APP_ID }}
           private-key: ${{ secrets.DEPLOY_APP_PRIVATE_KEY }}
-      - uses: reviewdog/action-depup@99f7aecf3e4d06d5a3faf190dae5dc79ac530b5a # v1
+      - uses: reviewdog/action-depup@a03fa2103b273193becba8cca43a992b9173f5dc # v1
         if: ${{ env.appid != '' }}
         id: depup
         with:
           file: aux/dependencies.yml
           version_name: mangle
           repo: galacticusorg/mangle
-      - name: Guard against overwriting human commits
+      - name: Skip if the dependency branch (and so its PR) already exists
         if: ${{ env.appid != '' }}
         id: guard
         uses: ./.github/actions/dependencyBranchGuard
         with:
           branch: depup/${{ steps.depup.outputs.repo }}
-          base: ${{ github.ref_name }}
           token: ${{ steps.generate-token.outputs.token }}
       - name: Create Pull Request
         if: ${{ env.appid != '' && steps.guard.outputs.skip != 'true' }}
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           title: "fix(deps): update ${{ steps.depup.outputs.repo }} to ${{ steps.depup.outputs.latest }}"
           commit-message: "fix(deps): update ${{ steps.depup.outputs.repo }} to ${{ steps.depup.outputs.latest }}"
@@ -263,7 +257,7 @@ jobs:
       appid: ${{ secrets.DEPLOY_APP_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         if: ${{ env.appid != '' }}
         id: generate-token
         with:
@@ -280,17 +274,16 @@ jobs:
           fi
           echo "latest=${latest}" >> "$GITHUB_OUTPUT"
           echo "branch=dgrin1/axionCAMB" >> "$GITHUB_OUTPUT"
-      - name: Guard against overwriting human commits
+      - name: Skip if the dependency branch (and so its PR) already exists
         if: ${{ env.appid != '' }}
         id: guard
         uses: ./.github/actions/dependencyBranchGuard
         with:
           branch: depup/${{ steps.depup.outputs.branch }}
-          base: ${{ github.ref_name }}
           token: ${{ steps.generate-token.outputs.token }}
       - name: Create Pull Request
         if: ${{ env.appid != '' && steps.guard.outputs.skip != 'true' }}
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           title: "fix(deps): update ${{ steps.depup.outputs.branch }} to ${{ steps.depup.outputs.latest }}"
           commit-message: "fix(deps): update ${{ steps.depup.outputs.branch }} to ${{ steps.depup.outputs.latest }}"
@@ -307,7 +300,7 @@ jobs:
       appid: ${{ secrets.DEPLOY_APP_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         if: ${{ env.appid != '' }}
         id: generate-token
         with:
@@ -324,17 +317,16 @@ jobs:
           fi
           echo "latest=${latest}" >> "$GITHUB_OUTPUT"
           echo "branch=lanl/CosmicEmu" >> "$GITHUB_OUTPUT"
-      - name: Guard against overwriting human commits
+      - name: Skip if the dependency branch (and so its PR) already exists
         if: ${{ env.appid != '' }}
         id: guard
         uses: ./.github/actions/dependencyBranchGuard
         with:
           branch: depup/${{ steps.depup.outputs.branch }}
-          base: ${{ github.ref_name }}
           token: ${{ steps.generate-token.outputs.token }}
       - name: Create Pull Request
         if: ${{ env.appid != '' && steps.guard.outputs.skip != 'true' }}
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           title: "fix(deps): update ${{ steps.depup.outputs.branch }} to ${{ steps.depup.outputs.latest }}"
           commit-message: "fix(deps): update ${{ steps.depup.outputs.branch }} to ${{ steps.depup.outputs.latest }}"
@@ -351,13 +343,13 @@ jobs:
       appid: ${{ secrets.DEPLOY_APP_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         if: ${{ env.appid != '' }}
         id: generate-token
         with:
           client-id: ${{ secrets.DEPLOY_APP_ID }}
           private-key: ${{ secrets.DEPLOY_APP_PRIVATE_KEY }}
-      - uses: reviewdog/action-depup@99f7aecf3e4d06d5a3faf190dae5dc79ac530b5a # v1
+      - uses: reviewdog/action-depup@a03fa2103b273193becba8cca43a992b9173f5dc # v1
         if: ${{ env.appid != '' }}
         id: depup
         with:
@@ -365,17 +357,16 @@ jobs:
           version_name: euclidemulator2
           repo: miknab/EuclidEmulator2
           tag: true
-      - name: Guard against overwriting human commits
+      - name: Skip if the dependency branch (and so its PR) already exists
         if: ${{ env.appid != '' }}
         id: guard
         uses: ./.github/actions/dependencyBranchGuard
         with:
           branch: depup/${{ steps.depup.outputs.repo }}
-          base: ${{ github.ref_name }}
           token: ${{ steps.generate-token.outputs.token }}
       - name: Create Pull Request
         if: ${{ env.appid != '' && steps.guard.outputs.skip != 'true' }}
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           title: "fix(deps): update ${{ steps.depup.outputs.repo }} to ${{ steps.depup.outputs.latest }}"
           commit-message: "fix(deps): update ${{ steps.depup.outputs.repo }} to ${{ steps.depup.outputs.latest }}"
@@ -392,7 +383,7 @@ jobs:
       appid: ${{ secrets.DEPLOY_APP_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         if: ${{ env.appid != '' }}
         id: generate-token
         with:
@@ -410,17 +401,16 @@ jobs:
           fi
           echo "latest=${latest}" >> "$GITHUB_OUTPUT"
           echo "branch=ngenhalofitteam/ngenhalofitpublic" >> "$GITHUB_OUTPUT"
-      - name: Guard against overwriting human commits
+      - name: Skip if the dependency branch (and so its PR) already exists
         if: ${{ env.appid != '' }}
         id: guard
         uses: ./.github/actions/dependencyBranchGuard
         with:
           branch: depup/${{ steps.depup.outputs.branch }}
-          base: ${{ github.ref_name }}
           token: ${{ steps.generate-token.outputs.token }}
       - name: Create Pull Request
         if: ${{ env.appid != '' && steps.guard.outputs.skip != 'true' }}
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           title: "fix(deps): update ${{ steps.depup.outputs.branch }} to ${{ steps.depup.outputs.latest }}"
           commit-message: "fix(deps): update ${{ steps.depup.outputs.branch }} to ${{ steps.depup.outputs.latest }}"

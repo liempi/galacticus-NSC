@@ -29,10 +29,24 @@
   !![
   <nodeOperator name="nodeOperatorTidalMassLossDisks" docformat="rst">
    <description>
-   Computes and applies gravitational tidal stripping of stellar and gaseous mass from satellite galaxy disks as they orbit within the host halo tidal field, removing material outside the satellite's tidal radius at each pericentric passage.
-   The degree of tidal truncation of the disk, :math:`x=-\log f` where :math:`f` is the fraction of the mass of its untruncated mass distribution which it retains, is tracked in its ``tidalTruncation`` meta-property (see :galacticus-class:`galacticComponentTruncation`).
+   Computes and applies gravitational tidal stripping of stellar and gaseous mass from satellite galaxy disks as they orbit within
+   the host halo tidal field, removing material outside the satellite's tidal radius at each pericentric passage.  The degree of
+   tidal truncation of the disk, :math:`x=-\log f` where :math:`f` is the fraction of the mass of its untruncated mass
+   distribution which it retains, is tracked in its ``tidalTruncation`` meta-property (see
+   :galacticus-class:`galacticComponentTruncation`). If the disk is truncated, the degree of truncation of its gas (its
+   ``truncationGas`` meta-property) is increased equally, since stars and gas are stripped in proportion to their masses.
 
-   If the mass distribution of the disk is truncated (i.e. if ``[galacticComponentTruncation]`` is not ``none``), the stripped material carries the specific angular momentum implied by the change in the truncated mass distribution of the disk (see :galacticus-class:`galacticComponentTruncationExponential`), rather than that given by ``[tidalStripping]``. The specific angular momentum of the disk then remains consistent with its truncated mass distribution. (Otherwise, removing material from across the region beyond the tidal radius, while truncating the mass distribution from its edge, leaves the disk with more angular momentum than its mass distribution implies.) The ``[galacticComponentTruncation]`` used here must be the same as that used by the disk component, which is ensured by specifying it at the top level of the parameter file. (A fatal error occurs if one, but not the other, truncates the disk.) The disk component must track the angular momentum of the disk (e.g. the standard disk).
+   If the mass distribution of the disk is truncated (i.e. if ``[galacticComponentTruncation]`` is not ``none``), the stripped
+   material carries the specific angular momentum implied by the change in the truncated mass distribution of the disk (see
+   :galacticus-class:`galacticComponentTruncationExponential`), rather than that given by ``[tidalStripping]``. If the stars and
+   gas are truncated differently (e.g. by ram pressure stripping of the gas), this is evaluated separately for each, assuming a
+   flat rotation curve such that the mean specific angular momentum of each is proportional to its mean radius. The specific
+   angular momentum of the disk then remains consistent with its truncated mass distribution. (Otherwise, removing material from
+   across the region beyond the tidal radius, while truncating the mass distribution from its edge, leaves the disk with more
+   angular momentum than its mass distribution implies.) The ``[galacticComponentTruncation]`` used here must be the same as that
+   used by the disk component, which is ensured by specifying it at the top level of the parameter file. (A fatal error occurs,
+   before any tree is evolved, if they differ.) The disk component must track the angular momentum of the disk (e.g. the standard
+   disk).
    </description>
   </nodeOperator>
   !!]
@@ -43,7 +57,7 @@
      private
      class  (tidalStrippingClass             ), pointer :: tidalStripping_              => null()
      class  (galacticComponentTruncationClass), pointer :: galacticComponentTruncation_ => null()
-     integer                                            :: tidalTruncationID
+     integer                                            :: tidalTruncationID                     , truncationGasID
    contains
      final     ::                                tidalMassLossDisksDestructor
      procedure :: differentialEvolution       => tidalMassLossDisksDifferentialEvolution
@@ -74,6 +88,7 @@ contains
     !![
     <objectBuilder class="tidalStripping"              name="tidalStripping_"              source="parameters"/>
     <objectBuilder class="galacticComponentTruncation" name="galacticComponentTruncation_" source="parameters"/>
+    <modelConsistent name="disk:galacticComponentTruncation" object="galacticComponentTruncation_" description="the `galacticComponentTruncation` of the `tidalMassLossDisks` node operator"/>
     !!]
     self=nodeOperatorTidalMassLossDisks(tidalStripping_,galacticComponentTruncation_)
     !![
@@ -95,6 +110,17 @@ contains
     !![
     <constructorAssign variables="*tidalStripping_, *galacticComponentTruncation_"/>
     <addMetaProperty component="disk" name="tidalTruncation" id="self%tidalTruncationID" isEvolvable="yes" isCreator="yes"/>
+    !!]
+    ! The degree of truncation of the gas is needed only if the disk is truncated. It is not registered otherwise since every
+    ! registered evolvable meta-property adds a variable to the ODE system of every node.
+    if (self%galacticComponentTruncation_%isActive()) then
+       !![
+       <addMetaProperty component="disk" name="truncationGas" id="self%truncationGasID" isEvolvable="yes" isCreator="yes"/>
+       !!]
+    else
+       self%truncationGasID=-1
+    end if
+    !![
     <componentPropertyAssert class="disk" properties="massStellar massGas angularMomentum" require="gettable"/>
     !!]
 
@@ -131,7 +157,8 @@ contains
     type is (nodeComponentDisk)
        ! Component does not yet exist - nothing to do here.
     class default
-       call component%floatRank0MetaPropertyScale(self%tidalTruncationID,scaleTruncation)
+       call                                                   component%floatRank0MetaPropertyScale(self%tidalTruncationID,scaleTruncation)
+       if (self%galacticComponentTruncation_%isActive()) call component%floatRank0MetaPropertyScale(self%truncationGasID  ,scaleTruncation)
     end select
     return
   end subroutine tidalMassLossDisksDifferentialEvolutionScales
@@ -141,10 +168,8 @@ contains
     Apply tidal mass loss to the disk. If the mass distribution of the disk is truncated, the stripped material carries the
     specific angular momentum implied by the change in the truncated mass distribution.
     !!}
-    use :: Error                                    , only : Error_Report
-    use :: Galactic_Component_Truncation_Disk_Status, only : diskTruncationIsActive
-    use :: Galacticus_Nodes                         , only : propertyInactive          , nodeComponentDisk
-    use :: Tidal_Mass_Loss_Utilities                , only : Tidal_Mass_Loss_Apply_Disk
+    use :: Galacticus_Nodes         , only : propertyInactive          , nodeComponentDisk
+    use :: Tidal_Mass_Loss_Utilities, only : Tidal_Mass_Loss_Apply_Disk
     implicit none
     class           (nodeOperatorTidalMassLossDisks), intent(inout), target  :: self
     type            (treeNode                      ), intent(inout), target  :: node
@@ -152,19 +177,15 @@ contains
     procedure       (interruptTask                 ), intent(inout), pointer :: functionInterrupt
     integer                                         , intent(in   )          :: propertyType
     class           (nodeComponentDisk             )               , pointer :: disk
-    double precision                                                         :: ratioSpecificAngularMomentum
+    double precision                                                         :: ratioSpecificAngularMomentum, ratioSpecificAngularMomentumGas, &
+         &                                                                      truncationStellar           , truncationGas                  , &
+         &                                                                      ratioRadiusMeanStellar      , ratioRadiusMeanGas             , &
+         &                                                                      ratioRadiusMean             , fractionGas                    , &
+         &                                                                      massGas                     , massStellar
     !$GLC attributes unused :: interrupt, functionInterrupt
 
     ! Do nothing during inactive property solving.
     if (propertyInactive(propertyType)) return
-    ! The truncation used here must match that of the disk, as otherwise the angular momentum of the disk becomes inconsistent with
-    ! its mass distribution.
-    if (self%galacticComponentTruncation_%isActive() .neqv. diskTruncationIsActive)                                       &
-         & call Error_Report(                                                                                             &
-         &                   'the disk is truncated by the [galacticComponentTruncation] used by only one of the disk '// &
-         &                   'component and this operator - declare it at the top level of the parameter file'         // &
-         &                   {introspection:location}                                                                     &
-         &                  )
     if (self%galacticComponentTruncation_%isActive()) then
        disk => node%disk()
        select type (disk)
@@ -172,10 +193,35 @@ contains
           ! Disk does not yet exist - nothing to do here.
           return
        end select
-       ratioSpecificAngularMomentum=self%galacticComponentTruncation_%ratioAngularMomentumCylindrical(exp(-disk%floatRank0MetaPropertyGet(self%tidalTruncationID)))
-       call Tidal_Mass_Loss_Apply_Disk(node,self%tidalStripping_,self%tidalTruncationID,ratioSpecificAngularMomentum)
+       truncationStellar=          disk%floatRank0MetaPropertyGet(self%tidalTruncationID)
+       truncationGas    =max(0.0d0,disk%floatRank0MetaPropertyGet(self%truncationGasID  ))
+       if (truncationGas == truncationStellar) then
+          ! Stars and gas are truncated equally.
+          ratioSpecificAngularMomentum=self%galacticComponentTruncation_%ratioAngularMomentumCylindrical(exp(-truncationStellar))
+          call Tidal_Mass_Loss_Apply_Disk(node,self%tidalStripping_,self%tidalTruncationID,ratioSpecificAngularMomentum,truncationGasID=self%truncationGasID)
+       else
+          ! Stars and gas are truncated differently. The specific angular momentum of material stripped from each is that implied
+          ! by the change in its truncated mass distribution, in units of its own mean specific angular momentum. Assuming a flat
+          ! rotation curve, the mean specific angular momenta of the stars and gas are in proportion to their mean radii, so are
+          ! converted to units of the mean specific angular momentum of the disk using the mass-weighted mean radius.
+          massStellar=max(0.0d0,disk%massStellar())
+          massGas    =max(0.0d0,disk%massGas    ())
+          if (massStellar+massGas <= 0.0d0) return
+          fractionGas                    =+massGas/(massStellar+massGas)
+          ratioRadiusMeanStellar         =+self%galacticComponentTruncation_%ratioRadiusMeanCylindrical     (exp(-truncationStellar))
+          ratioRadiusMeanGas             =+self%galacticComponentTruncation_%ratioRadiusMeanCylindrical     (exp(-truncationGas    ))
+          ratioRadiusMean                =+(1.0d0-fractionGas)*ratioRadiusMeanStellar &
+               &                          +       fractionGas *ratioRadiusMeanGas
+          ratioSpecificAngularMomentum   =+self%galacticComponentTruncation_%ratioAngularMomentumCylindrical(exp(-truncationStellar)) &
+               &                          *ratioRadiusMeanStellar                                                                     &
+               &                          /ratioRadiusMean
+          ratioSpecificAngularMomentumGas=+self%galacticComponentTruncation_%ratioAngularMomentumCylindrical(exp(-truncationGas    )) &
+               &                          *ratioRadiusMeanGas                                                                         &
+               &                          /ratioRadiusMean
+          call Tidal_Mass_Loss_Apply_Disk(node,self%tidalStripping_,self%tidalTruncationID,ratioSpecificAngularMomentum,ratioSpecificAngularMomentumGas,self%truncationGasID)
+       end if
     else
-       call Tidal_Mass_Loss_Apply_Disk(node,self%tidalStripping_,self%tidalTruncationID                             )
+       call    Tidal_Mass_Loss_Apply_Disk(node,self%tidalStripping_,self%tidalTruncationID                                                                                  )
     end if
     return
   end subroutine tidalMassLossDisksDifferentialEvolution

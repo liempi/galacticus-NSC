@@ -64,6 +64,8 @@ parser.add_argument('--splitTreeStride' ,action='store',default=1               
 parser.add_argument('--processes'       ,action='store',default=1                     ,type=int              ,help='number of worker processes over which chunks are distributed; peak memory scales with this times the chunk size')
 parser.add_argument('--foldOffset'    ,action='store',default=None                  ,type=int              ,help='assign trees to folds by (forest index + this offset) modulo the number of folds, rather than by their order; with the base random number seed as the offset this matches the folds of the branchingVariance merger tree operator, which assigns trees by their seed (this identifies a realization only when tree seeds are the base seed plus the tree index, as under the default mergerTreeSeeds=incremental)')
 parser.add_argument('--omegaTable'    ,action='store',default=None                                         ,help='an output file of the branchingVariance merger tree operator, from whose "redshift" and "omega" datasets ω(z) is interpolated, in place of δc0/D(z)')
+parser.add_argument('--cumulativeOmegaTable',action='store',default=None                                     ,help='an output file of the branchingVariance merger tree operator, whose "omegaCumulative" dataset gives the ω at which the cumulative variance identity is checked, in place of the default grid (overrides --cumulativeCount; its ω are on the operator\'s scale, so --omegaTable defaults to the same file; for statistic A, E[N|ω]=N at ω≥ω₁)')
+parser.add_argument('--nodeOmegaFile' ,action='store',default=None                                         ,help='an output file of the branchingVariance merger tree operator run with outputNodeOmegas=true on the same trees, from whose "nodes" group the ω of each node is taken (matched by tree and node index) in place of ω interpolated in redshift; every node must be present')
 parser.add_argument('--chunkNodes'      ,action='store',default=20000000              ,type=int              ,help='approximate number of nodes processed at once (whole forests are always kept together); peak memory scales with this'                                                       )
 args = parser.parse_args()
 
@@ -72,6 +74,39 @@ def omegaOfRedshift(redshift):
     if omegaSpline is not None:
         return omegaSpline(redshift)
     return args.deltaCritical0/linearGrowthFactor(redshift,OmegaMatter,OmegaLambda)
+
+omegaCumulativeTable = None
+if args.cumulativeOmegaTable is not None:
+    with h5py.File(args.cumulativeOmegaTable,'r') as omegaFile:
+        omegaCumulativeTable = omegaFile['branchingVariance/omegaCumulative'][:]
+    args.cumulativeCount = len(omegaCumulativeTable)
+    if args.omegaTable is None:
+        args.omegaTable = args.cumulativeOmegaTable
+
+# The ω of each node as evaluated by the branchingVariance merger tree operator, if given, keyed by (tree index, node index).
+nodeOmegaKeys = None
+if args.nodeOmegaFile is not None:
+    with h5py.File(args.nodeOmegaFile,'r') as nodeOmegaFile:
+        nodesGroup         = nodeOmegaFile['branchingVariance/nodes']
+        nodeOmegaTree      = nodesGroup['treeIndex'][:].astype(np.int64)
+        nodeOmegaNode      = nodesGroup['nodeIndex'][:].astype(np.int64)
+        nodeOmegaValues    = nodesGroup['omega'    ][:]
+    nodeOmegaStride = int(nodeOmegaNode.max())+1
+    nodeOmegaKeys   = nodeOmegaTree*nodeOmegaStride+nodeOmegaNode
+    order           = np.argsort(nodeOmegaKeys)
+    nodeOmegaKeys   = nodeOmegaKeys  [order]
+    nodeOmegaValues = nodeOmegaValues[order]
+    if np.any(np.diff(nodeOmegaKeys) == 0):
+        sys.exit('mergerTreeVariance.py: nodes repeated in "'+args.nodeOmegaFile+'"')
+    del nodeOmegaTree, nodeOmegaNode, order
+
+def nodeOmegaLookup(forestIndex,nodeIndex):
+    # Return the ω of the given nodes as evaluated by the branchingVariance merger tree operator.
+    keys     = forestIndex*nodeOmegaStride+nodeIndex
+    position = np.minimum(np.searchsorted(nodeOmegaKeys,keys),len(nodeOmegaKeys)-1)
+    if np.any(nodeIndex >= nodeOmegaStride) or np.any(nodeOmegaKeys[position] != keys):
+        sys.exit('mergerTreeVariance.py: nodes not found in "'+args.nodeOmegaFile+'" - it must be from a run on the same trees')
+    return nodeOmegaValues[position]
 
 omegaSpline = None
 if args.omegaTable is not None:
@@ -102,7 +137,9 @@ class nodeMeanTable:
     # c δω (offsets from the bin center), is fitted by least squares to the nodes in each bin and a is used, giving n₁ at the bin
     # center; bins with too few nodes, or a degenerate spread of nodes, fall back to the mean. Nodes are added in any number of
     # batches with accumulate() (every quantity needed is a sum over the nodes in a bin), and the table is completed by finalize().
-    def __init__(self,logMassRange,omegaRange,binWidthMass,binWidthOmega,method='mean'):
+    # If a boundary, (ω₁, log₁₀ m), is given, the table ends at ω₁, where n₁ is known exactly, θ(M-m), and between the last row of
+    # bin centers and ω₁ n₁ is interpolated linearly in ω to that value (as for statistic A).
+    def __init__(self,logMassRange,omegaRange,binWidthMass,binWidthOmega,method='mean',boundary=None):
         self.logMassEdges = logMassRange[0]+binWidthMass *np.arange(int(round((logMassRange[1]-logMassRange[0])/binWidthMass ))+1)
         self.omegaEdges   = omegaRange  [0]+binWidthOmega*np.arange(int(round((omegaRange  [1]-omegaRange  [0])/binWidthOmega))+1)
         self.logMassCenters = 0.5*(self.logMassEdges[1:]+self.logMassEdges[:-1])
@@ -112,6 +149,7 @@ class nodeMeanTable:
         self.method         = method
         self.sums           = {}
         self.evaluationsEmpty = 0
+        self.boundary       = boundary
 
     def accumulate(self,logMass,omega,count):
         def binSum(name,weights=None):
@@ -177,10 +215,15 @@ class nodeMeanTable:
         u = y-i
         v = x-j
         self.evaluationsEmpty += np.count_nonzero(self.empty[i,j]|self.empty[i+1,j]|self.empty[i,j+1]|self.empty[i+1,j+1])
-        return +(1.0-u)*(1.0-v)*self.filled[i  ,j  ] \
-               +     u *(1.0-v)*self.filled[i+1,j  ] \
-               +(1.0-u)*     v *self.filled[i  ,j+1] \
-               +     u *     v *self.filled[i+1,j+1]
+        value = +(1.0-u)*(1.0-v)*self.filled[i  ,j  ] \
+                +     u *(1.0-v)*self.filled[i+1,j  ] \
+                +(1.0-u)*     v *self.filled[i  ,j+1] \
+                +     u *     v *self.filled[i+1,j+1]
+        if self.boundary is not None:
+            omegaBoundary, logMassThreshold = self.boundary
+            factor = np.clip((omega-self.omegaCenters[-1])/(omegaBoundary-self.omegaCenters[-1]),0.0,1.0)
+            value  = (1.0-factor)*value+factor*(logMass >= logMassThreshold)
+        return value
 
 class chunkOfTrees:
     # The structure of the trees in a contiguous range of forests: tree topology, primary progenitors, main-branch membership,
@@ -200,8 +243,13 @@ class chunkOfTrees:
         countNodesTotal = len(nodeIndex)
         self.countNodes = countNodesTotal
         forest          = np.repeat(np.arange(len(firstNode),dtype=np.int64),numberOfNodes)
-        # Compute ω for each node.
-        self.omega   = omegaOfRedshift(self.redshift)
+        # Compute ω for each node, or take it from the operator.
+        if nodeOmegaKeys is not None:
+            forestIndex = treeFile['forestIndex/forestIndex'][forestStart:forestEnd].astype(np.int64)
+            self.omega  = nodeOmegaLookup(forestIndex[forest],nodeIndex)
+            del forestIndex
+        else:
+            self.omega  = omegaOfRedshift(self.redshift)
         self.logMass = np.log10(mass)
         omega        = self.omega
         # Build the tree structure. Node indices are unique only within a forest, so key on (forest, node index).
@@ -292,7 +340,12 @@ class chunkOfTrees:
         factor            = (np.log(0.5*massRoot[tree])-np.log(mass[before]))/(np.log(mass[firstBelow])-np.log(mass[before]))
         redshiftFormation[tree] = self.redshift[before]+factor*(self.redshift[firstBelow]-self.redshift[before])
         omegaFormation   [tree] = omega        [before]+factor*(omega        [firstBelow]-omega        [before])
-        self.massRoot, self.redshiftFormation, self.omegaFormation = massRoot, redshiftFormation, omegaFormation
+        # Stopping time: the ω of the first main-branch node below half of the root mass. Unlike the interpolated omegaFormation,
+        # whether a split precedes it depends on nothing beyond it in the tree. Trees whose main branch never falls below half
+        # are included whole (infinite ω).
+        omegaStopping       = np.full(self.countTrees,np.inf)
+        omegaStopping[tree] = omega[firstBelow]
+        self.massRoot, self.redshiftFormation, self.omegaFormation, self.omegaStopping = massRoot, redshiftFormation, omegaFormation, omegaStopping
         # Local tree index of each node (for per-tree sums within the chunk), and global tree index (for fold assignment and
         # output).
         self.treeLocal  = treeOfNode
@@ -362,6 +415,45 @@ def weightedVarianceMinusMean(weights,values):
     var   = (weights@values[0]**2)/total-mean**2
     var  *= total/(total-1.0)
     return var-(weights@values[1])/total
+
+def weightedCovariance(weights,values):
+    # Cov(E₁,E₂) for each set of bootstrap weights; values is (E₁, E₂).
+    total = weights.sum(axis=1)
+    mean1 = (weights@values[0])/total
+    mean2 = (weights@values[1])/total
+    cov   = (weights@(values[0]*values[1]))/total-mean1*mean2
+    return cov*total/(total-1.0)
+
+def weightedCovarianceMinusMean(weights,values):
+    # Cov(E₁,E₂) - <ΣΔ²> for each set of bootstrap weights; values is (E₁, E₂, ΣΔ²).
+    return weightedCovariance(weights,values[0:2])-(weights@values[2])/weights.sum(axis=1)
+
+def foldedEstimate(values,function,fold,coefficient):
+    # Estimate a statistic of per-tree values within each fold of trees, and combine the folds weighted by their number of trees.
+    # Within a fold the n₁ tables applied are fixed. Their noise enters each fold's estimate at first order (through the mean
+    # errors of the tables, and the correlation of their errors with the trees' quantities), which a bootstrap over trees
+    # cannot see. Each fold uses different tables, so this noise is estimated from the scatter of the per-fold estimates in
+    # excess of that expected from tree sampling (the mean of the per-fold bootstrap variances). The coefficient converts that
+    # excess into the variance of the combined estimate: 1/(number of folds) when each fold's estimate uses one table (distinct
+    # between folds), and 4/3 when, as with the cross-product estimator, each uses the tables of both other folds (so that each
+    # table is shared by two folds' estimates; this is an upper bound if the estimate also has noise from the product of the
+    # two tables' errors). With few folds the excess has few degrees of freedom, so this error is itself uncertain by a large
+    # factor. Returns the estimate and its error.
+    if countFolds == 1:
+        return function(np.ones((1,countTrees)),values)[0], bootstrap(values,function,rng)
+    estimates = np.empty(countFolds)
+    variances = np.empty(countFolds)
+    counts    = np.empty(countFolds)
+    for h in range(countFolds):
+        select       = fold == h
+        counts   [h] = np.count_nonzero(select)
+        valuesFold   = values[...,select]
+        estimates[h] = function(np.ones((1,select.sum())),valuesFold)[0]
+        weights      = rng.multinomial(int(counts[h]),np.full(int(counts[h]),1.0/counts[h]),size=args.bootstrapCount).astype(np.float64)
+        variances[h] = np.var(function(weights,valuesFold))
+    weightsFold = counts/counts.sum()
+    variance    = weightsFold**2@variances+coefficient*max(estimates.var(ddof=1)-variances.mean(),0.0)
+    return weightsFold@estimates, np.sqrt(variance)
 
 def weightedVariance(weights,values):
     total = weights.sum(axis=1)
@@ -452,8 +544,18 @@ countBinsOmega = max(int(np.ceil((omegaMaximum  -omegaMinimum  )/args.binWidthOm
 logMassRange   = (logMassMaximum+0.5*args.binWidthMass -countBinsMass *args.binWidthMass ,logMassMaximum+0.5*args.binWidthMass )
 omegaRange     = (omegaMinimum  -0.5*args.binWidthOmega,omegaMinimum  -0.5*args.binWidthOmega+countBinsOmega*args.binWidthOmega)
 cases          = [(statistic,indexThreshold,massThreshold) for statistic in args.statistics for indexThreshold, massThreshold in enumerate(massThresholds)]
+# The tables of statistic A have their own ω bins, of nearly the same width, aligned so that the smallest ω lies at a bin center and
+# the last edge is ω₁, where n₁ is known exactly: θ(M-m). (Otherwise the bins smear the step in mass at ω₁, so that E[N|ω₁] differs
+# from N on average.) Only nodes at ω < ω₁ enter these tables.
+countBinsOmegaA = max(int(np.floor((omega1-omegaMinimum)/args.binWidthOmega+1.0)),2)
+binWidthOmegaA  = (omega1-omegaMinimum)/(countBinsOmegaA-0.5)
+omegaRangeA     = (omegaMinimum-0.5*binWidthOmegaA,omega1)
+def newTable(statistic,massThreshold):
+    if statistic == 'A':
+        return nodeMeanTable(logMassRange,omegaRangeA,args.binWidthMass,binWidthOmegaA,method=args.tableMethod,boundary=(omega1,np.log10(massThreshold)))
+    return nodeMeanTable(logMassRange,omegaRange,args.binWidthMass,args.binWidthOmega,method=args.tableMethod)
 def newTables():
-    return {(statistic,indexThreshold): [nodeMeanTable(logMassRange,omegaRange,args.binWidthMass,args.binWidthOmega,method=args.tableMethod) for h in range(countFolds)] for statistic, indexThreshold, massThreshold in cases}
+    return {(statistic,indexThreshold): [newTable(statistic,massThreshold) for h in range(countFolds)] for statistic, indexThreshold, massThreshold in cases}
 
 # Pass 2: build the tree structure of each chunk, and accumulate the n₁ tables, per-tree quantities, and the ω of active splits
 # (needed for the range of the cumulative check). Each worker is given a contiguous group of chunks, and returns the bin sums of
@@ -519,7 +621,10 @@ print('  statistic A target: z₁={:.3f}, ω₁={:.4f} (ω₀={:.4f})'.format(ar
 # Grid of ω for the cumulative check.
 omegaGrids = {}
 for statistic in args.statistics:
-    omegaGrids[statistic] = np.linspace(omegaMinimum,omega1 if statistic == 'A' else np.quantile(np.concatenate(omegaSplitsActive[statistic]),0.999),args.cumulativeCount)
+    if omegaCumulativeTable is not None:
+        omegaGrids[statistic] = omegaCumulativeTable
+    else:
+        omegaGrids[statistic] = np.linspace(omegaMinimum,omega1 if statistic == 'A' else np.quantile(np.concatenate(omegaSplitsActive[statistic]),0.999),args.cumulativeCount)
 del omegaSplitsActive
 
 output = h5py.File(args.outputFileName,'w')
@@ -550,7 +655,7 @@ def passJumps(indexChunk):
     for statistic, indexThreshold, massThreshold in cases:
         tablesCase  = tables[(statistic,indexThreshold)]
         emptyBefore = sum(table.evaluationsEmpty for table in tablesCase)
-        result      = {'trees': {}, 'markov': {}, 'expectation': np.empty((args.cumulativeCount,chunk.countTrees)), 'sumBefore': np.empty((args.cumulativeCount,chunk.countTrees))}
+        result      = {'trees': {}, 'markov': {}, 'expectation': np.empty((args.cumulativeCount,chunk.countTrees)), 'sumBefore': np.empty((args.cumulativeCount,chunk.countTrees)), 'expectationAlternate': np.empty((args.cumulativeCount,chunk.countTrees))}
         c           = chunk.statisticCounts(statistic,massThreshold)
         countAdded, own, count, tableNodes, activeSplit = c['countAdded'], c['own'], c['count'], c['tableNodes'], c['activeSplit']
         countTree   = count[chunk.roots]
@@ -631,29 +736,47 @@ def passJumps(indexChunk):
         t['sumDeltaSquaredMain'           ] = chunk.treeSum(deltaSquared, chunk.isMain  )
         t['sumDeltaSquaredSide'           ] = chunk.treeSum(deltaSquared,~chunk.isMain  )
         t['sumDrift'                      ] = chunk.treeSum(drift                       )
-        afterFormation = chunk.omegaSplit < chunk.omegaFormation[chunk.treeLocal]
+        # Splits at or after formation: those up to and including the stopping time, so including the split at which the main
+        # branch falls below half of the root mass. The mean of their sum of Δ² is Var(E[N|tree built to the stopping time]).
+        afterFormation = chunk.omegaSplit <= chunk.omegaStopping[chunk.treeLocal]
         t['sumDeltaSquaredAfterFormation'] = chunk.treeSum(deltaSquared,afterFormation)
         t['telescopeResidual'             ] = countTree-t['n1Root']-t['sumDelta']-t['sumDrift']
         # Cumulative variance: at each ω on a grid, Var(E[N|tree built to ω]) should equal <Σ_{ω_split<ω} Δ²>. E[N|tree built to
-        # ω] is the count already realized (for statistics B, C) plus n₁ summed over the branches alive at ω.
+        # ω] is the count already realized (for statistics B, C) plus n₁ summed over the branches alive at ω. With the cross-product
+        # estimator it is also evaluated with the table of the second other fold, and the variance is estimated by the covariance
+        # of the two, which excludes the second-order noise of the tables (as for Δ²). The covariance is taken within each fold
+        # (see foldedEstimate()).
         for i, omegaG in enumerate(omegaGrids[statistic]):
+            if statistic == 'A' and omegaG >= omega1:
+                # The count of statistic A is fully determined at ω₁ and beyond.
+                result['expectation'         ][i] = countTree
+                result['expectationAlternate'][i] = countTree
+                result['sumBefore'           ][i] = chunk.treeSum(deltaSquared,activeSplit)
+                continue
             alive = (chunk.countChildren > 0) & (chunk.omega <= omegaG) & (chunk.omegaSplit > omegaG)
             if statistic == 'C':
                 alive &= chunk.isMain
             p = np.nonzero(alive)[0]
             logMassG = chunk.logMass[p]+(np.log10(chunk.massChildren[p])-chunk.logMass[p])*(omegaG-chunk.omega[p])/(chunk.omegaSplit[p]-chunk.omega[p])
             expectation = np.bincount(chunk.treeLocal[p],weights=n1(logMassG,np.full(len(p),omegaG),chunk.foldKeyOfNode[p]),minlength=chunk.countTrees)
+            if args.crossProduct:
+                expectationAlternate = np.bincount(chunk.treeLocal[p],weights=n1(logMassG,np.full(len(p),omegaG),chunk.foldKeyOfNode[p],1),minlength=chunk.countTrees)
+            else:
+                expectationAlternate = expectation.copy()
             before      = activeSplit & (chunk.omegaSplit <= omegaG)
             if statistic != 'A':
-                expectation += chunk.treeSum(countAdded,before)
-            result['expectation'][i] = expectation
+                expectation          += chunk.treeSum(countAdded,before)
+                expectationAlternate += chunk.treeSum(countAdded,before)
+            result['expectation'         ][i] = expectation
+            result['expectationAlternate'][i] = expectationAlternate
             result['sumBefore'  ][i] = chunk.treeSum(deltaSquared,before)
         # Per-split values, for the trees selected for output.
         s = s[chunk.treeOfNode[s] % args.splitTreeStride == 0]
         result['splits'] = (('tree',chunk.treeOfNode[s]),('delta',delta[s]),('deltaSquared',deltaSquared[s]),('omega',chunk.omegaSplit[s]),
                             ('redshift',chunk.redshift[chunk.primaryChild[s]]),('mass',chunk.massChildren[s]),('massPrimary',chunk.mass[chunk.primaryChild[s]]),
                             ('massSecondary',chunk.massSecondary[s]),('massRoot',chunk.massRoot[chunk.treeLocal[s]]),('n1Parent',n1End[s]),
-                            ('isMainBranch',chunk.isMain[s].astype(np.int8)),('hierarchyDepth',chunk.hierarchyDepth[s]),('countAdded',countAdded[s]))
+                            ('isMainBranch',chunk.isMain[s].astype(np.int8)),('hierarchyDepth',chunk.hierarchyDepth[s]),('countAdded',countAdded[s] if statistic != 'A' else np.zeros(len(s))))
+        result['fold'] = chunk.foldKeyOfNode[chunk.roots] % countFolds
         result['evaluationsEmpty'] = sum(table.evaluationsEmpty for table in tablesCase)-emptyBefore
         returns[(statistic,indexThreshold)] = result
         del c, n1Node, n1End, delta, drift, deltaSquared, terminal, afterFormation
@@ -661,12 +784,14 @@ def passJumps(indexChunk):
 results = {}
 for statistic, indexThreshold, massThreshold in cases:
     results[(statistic,indexThreshold)] = {
-        'trees'           : {name: np.zeros(countTrees) for name in treeQuantities},
-        'markov'          : {name: np.zeros(3) for name in nodeTypeNames},
-        'expectation'     : np.zeros((args.cumulativeCount,countTrees)),
-        'sumBefore'       : np.zeros((args.cumulativeCount,countTrees)),
-        'splits'          : None,
-        'evaluationsEmpty': 0
+        'trees'               : {name: np.zeros(countTrees) for name in treeQuantities},
+        'markov'              : {name: np.zeros(3) for name in nodeTypeNames},
+        'expectation'         : np.zeros((args.cumulativeCount,countTrees)),
+        'sumBefore'           : np.zeros((args.cumulativeCount,countTrees)),
+        'expectationAlternate': np.zeros((args.cumulativeCount,countTrees)),
+        'fold'                : np.zeros(countTrees,dtype=np.int64),
+        'splits'              : None,
+        'evaluationsEmpty'    : 0
     }
 for indexChunk, returns in enumerate(mapChunks(passJumps,range(len(chunks)))):
     trees = slice(treeOffsets[indexChunk],treeOffsets[indexChunk]+treeCounts[indexChunk])
@@ -677,9 +802,11 @@ for indexChunk, returns in enumerate(mapChunks(passJumps,range(len(chunks)))):
             result['trees'][name][trees] = chunkResult['trees'][name]
         for name in nodeTypeNames:
             result['markov'][name] += chunkResult['markov'][name]
-        result['expectation'][:,trees] = chunkResult['expectation']
-        result['sumBefore'  ][:,trees] = chunkResult['sumBefore'  ]
-        result['evaluationsEmpty']    += chunkResult['evaluationsEmpty']
+        result['expectation'         ][:,trees]  = chunkResult['expectation'         ]
+        result['sumBefore'           ][:,trees]  = chunkResult['sumBefore'           ]
+        result['expectationAlternate'][:,trees]  = chunkResult['expectationAlternate']
+        result['fold'                ][  trees]  = chunkResult['fold'                ]
+        result['evaluationsEmpty'    ]          += chunkResult['evaluationsEmpty'    ]
         # Per-split output, appended chunk by chunk.
         if result['splits'] is None:
             splitGroup = output.create_group('statistic'+statistic+'/threshold{:d}/splits'.format(indexThreshold))
@@ -715,20 +842,26 @@ for statistic in args.statistics:
         meanConditionalError      = np.empty(args.cumulativeCount)
         sumDeltaSquaredCumulative = np.empty(args.cumulativeCount)
         errorCumulative           = np.empty(args.cumulativeCount)
+        # Errors include the noise of the n₁ tables, estimated from the scatter between folds (see foldedEstimate()). Δ² (with the
+        # cross-product estimator) and the cumulative covariance use the tables of both other folds, while Δ and E[N|ω] use one.
+        fold             = result['fold']
+        coefficientOne   = 1.0/countFolds
+        coefficientPair  = 4.0/3.0 if args.crossProduct else coefficientOne
         for i in range(args.cumulativeCount):
-            expectation = result['expectation'][i]
-            sumBefore   = result['sumBefore'  ][i]
-            varianceConditional      [i] = expectation.var(ddof=1)
+            expectation          = result['expectation'         ][i]
+            expectationAlternate = result['expectationAlternate'][i]
+            sumBefore            = result['sumBefore'           ][i]
+            varianceConditional      [i] = foldedEstimate(np.array([expectation,expectationAlternate]),weightedCovariance,fold,coefficientPair)[0]
             meanConditional          [i] = expectation.mean()
-            meanConditionalError     [i] = np.std(expectation-countTree)/np.sqrt(countTrees)
+            meanConditionalError     [i] = foldedEstimate(expectation-countTree,weightedMean,fold,coefficientOne)[1]
             sumDeltaSquaredCumulative[i] = sumBefore.mean()
-            errorCumulative          [i] = bootstrap(np.array([expectation,sumBefore]),weightedVarianceMinusMean,rng)
+            errorCumulative          [i] = foldedEstimate(np.array([expectation,expectationAlternate,sumBefore]),weightedCovarianceMinusMean,fold,coefficientPair)[1]
         # Summary statistics.
         varianceCount= countTree.var(ddof=1)
         meanSDS      = sumDeltaSquared.mean()
-        errorDiff    = bootstrap(np.array([countTree,sumDeltaSquared]),weightedVarianceMinusMean,rng)
+        errorDiff    = foldedEstimate(np.array([countTree,sumDeltaSquared]),weightedVarianceMinusMean,fold,coefficientPair)[1]
         errorVar     = bootstrap(countTree,weightedVariance,rng)
-        errorMean    = bootstrap(sumDelta+sumDrift,weightedMean,rng)
+        errorMean    = foldedEstimate(sumDelta+sumDrift,weightedMean,fold,coefficientOne)[1]
         sigmaI2      = (varianceCount-meanCount)/meanCount**2 if meanCount > 0.0 else np.nan
         print('  {:10.3e} {:9.3f} {:9.3f} {:9.3f} {:9.3f} ± {:7.3f} {:9.3f} {:9.4f} {:8.4f} {:8.1e} {:9.3f} {:9.3f} {:9.3f} {:9.3f}'.format(
             massThreshold,meanCount,n1Root.mean(),varianceCount,meanSDS,errorDiff,varianceCount/meanCount if meanCount > 0.0 else np.nan,sigmaI2,
@@ -781,6 +914,8 @@ for statistic in args.statistics:
             tableGroup.create_dataset('error{:d}'     .format(i),data=table.error     ,compression='gzip')
             tableGroup.create_dataset('countNodes{:d}'.format(i),data=table.countNodes,compression='gzip')
 output.close()
-print('\nColumns: Var(N) is the sample variance of the count; <ΣΔ²> its split-sum estimate (± bootstrap error on the difference);')
+print('\nColumns: Var(N) is the sample variance of the count; <ΣΔ²> its split-sum estimate (± error on the difference: a bootstrap over')
+print('trees, plus, with folds, the noise of the n₁ tables, estimated from the scatter between folds; the same applies to the errors')
+print('of the cumulative check, whose Var(E[N|ω]) is a covariance taken within folds);')
 print('σ_I² = (Var-<N>)/<N>²; <ΣΔ+Σd> should be zero; "telescope" is the largest per-tree bookkeeping residual (should be ~0);')
 print('the last four columns are the fractions of <ΣΔ²> from splits with non-primary mass M′≥m and M′<m, and from main/side-branch splits.')

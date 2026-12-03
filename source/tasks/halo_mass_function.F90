@@ -51,6 +51,11 @@
     A task which computes and outputs the differential halo mass function :math:`\mathrm{d}n/\mathrm{d}\log M` and related quantities---including halo bias, concentration, scale radius, dark matter profile, virial density contrasts, and unevolved subhalo mass function---over a grid of halo masses and output times.
     </description>
     <descriptorSpecial>descriptorSpecial</descriptorSpecial>
+   <stateStorable>
+    <!-- Not stored: virialDensityContrasts - tasks are not themselves state-stored: evolveForests stores and restores its
+         components directly. -->
+    <exclude variables="virialDensityContrasts"/>
+   </stateStorable>
   </task>
   !!]
   type, extends(taskClass) :: taskHaloMassFunction
@@ -217,7 +222,8 @@ contains
       <name>includeSplashbackRadius</name>
       <defaultValue>.false.</defaultValue>
       <description>
-      If true then also compute and output the splashback radius and mass of the halos.
+      If true then also compute and output the splashback radius of the halos, and their splashback mass if the
+      :galacticus-class:`darkMatterHaloSplashbackRadius` class used predicts it.
       </description>
       <source>parameters</source>
     </inputParameter>
@@ -592,6 +598,11 @@ contains
     integer         (c_size_t                               )                                        :: iOutput                                                , outputCount                  , &
          &                                                                                              iMass                                                  , massCount                    , &
          &                                                                                              iAlternate
+    ! Copies of the output and mass indices for use in the integrand function. That function accesses variables of this
+    ! procedure by host association, which gives it the original variables, not the private copies held by each OpenMP thread,
+    ! so these threadprivate copies are used instead.
+    integer         (c_size_t                               )                                 , save :: iOutputIntegrand                                       , iMassIntegrand
+    !$omp threadprivate(iOutputIntegrand,iMassIntegrand)
     double precision                                                                                 :: massHaloBinMinimum                                     , massHaloBinMaximum           , &
          &                                                                                              massHaloLogarithmicInterval                            , massHalfMode                 , &
          &                                                                                              massCritical                                           , massQuarterMode              , &
@@ -729,7 +740,7 @@ contains
     end if
     massHalo                   =Make_Range(massHaloMinimum,massHaloMaximum,int(massCount),rangeTypeLogarithmic)
     massHaloLogarithmicInterval=log(massHaloMaximum/massHaloMinimum)/dble(massCount-1)
-    !$omp parallel private(iOutput,iMass,densityMean,densityCritical,basic,darkMatterProfileHalo,scaleIsSettable,shapeIsSettable,massHaloBinMinimum,massHaloBinMaximum,virialDensityContrasts,integrator_,criticalOverdensityHalo)
+    !$omp parallel private(iOutput,iMass,densityMean,densityCritical,basic,darkMatterProfileHalo,scaleIsSettable,shapeIsSettable,massHaloBinMinimum,massHaloBinMaximum,virialDensityContrasts,integrator_,criticalOverdensityHalo,statusIntegrated)
     allocate(haloEnvironment_                   ,mold=self%haloEnvironment_                   )
     allocate(cosmologyFunctions_                ,mold=self%cosmologyFunctions_                )
     allocate(cosmologyParameters_               ,mold=self%cosmologyParameters_               )
@@ -871,16 +882,21 @@ contains
              end if
           end if
           massFunctionMassFraction                      (iMass,iOutput)=+haloMassFunction_                 %massFraction                   (massLow=massHalo          (iMass),massHigh=haloMassEffectiveInfinity,time=outputTimes(iOutput),node=tree%nodeBase                        )
-          if     (                                                 &
-               &   massFunctionDifferential(iMass,iOutput) > 0.0d0 &
-               &  .and.                                            &
-               &   densityFieldRootVariance(iMass,iOutput) > 0.0d0 &
+          ! Compute νF(ν) = (M²/ρ̄) (dn/dM) / |dln ν/dln M|, with |dln ν/dln M| = |dln σ/dln M| for a mass-independent critical
+          ! overdensity. For a mass-dependent critical overdensity the mass dependence of δ_c is not included, so this is the
+          ! multiplicity function, (M²/ρ̄) (dn/dM) / |dln σ/dln M|, in which mass functions such as Press-Schechter and
+          ! Sheth-Tormen are constructed. The logarithmic gradient of σ can be zero (e.g. above the environment mass in a
+          ! peak-background split model), in which case νF(ν) is set to zero.
+          if     (                                                                     &
+               &   massFunctionDifferential                   (iMass,iOutput) >  0.0d0 &
+               &  .and.                                                                &
+               &   densityFieldRootVarianceGradientLogarithmic(iMass,iOutput) /= 0.0d0 &
                & ) then
              peakHeightMassFunction                     (iMass,iOutput)=+massHalo                                                          (                           iMass                                                                                                         )**2 &
                   &                                                     *massFunctionDifferential                                          (                           iMass                                    ,                 iOutput                                            )    &
                   &                                                     /cosmologyParameters_              %densityCritical                (                                                                                                                                         )    &
                   &                                                     /cosmologyParameters_              %OmegaMatter                    (                                                                                                                                         )    &
-                  &                                                     /abs(densityFieldRootVariance                                      (                           iMass                                    ,                 iOutput                                            ))
+                  &                                                     /abs(densityFieldRootVarianceGradientLogarithmic                   (                           iMass                                    ,                 iOutput                                            ))
           else
              peakHeightMassFunction                     (iMass,iOutput)=+0.0d0
           end if
@@ -898,18 +914,22 @@ contains
                & massAccretionRate                      (iMass,iOutput)=darkMatterHaloMassAccretionHistory_%massAccretionRate              (                                                                     time=outputTimes(iOutput),node=tree%nodeBase                        )
           if (self%includeSplashbackRadius ) then
              radiusSplashback                           (iMass,iOutput)=darkMatterHaloSplashbackRadius_    %radius                         (                                                                                               node=tree%nodeBase                        )
-             massSplashback                             (iMass,iOutput)=darkMatterHaloSplashbackRadius_    %mass                           (                                                                                               node=tree%nodeBase                        )
+             if (darkMatterHaloSplashbackRadius_%massIsProvided()) &
+                  & massSplashback                      (iMass,iOutput)=darkMatterHaloSplashbackRadius_    %mass                           (                                                                                               node=tree%nodeBase                        )
           end if
           ! Compute alternate mass definitions for halos.
           do iAlternate=1,size(self%virialDensityContrasts)
              massAlternate(iAlternate,iMass,iOutput)=Dark_Matter_Profile_Mass_Definition(tree%nodeBase,virialDensityContrasts(iAlternate)%virialDensityContrast_%densityContrast(mass=massHalo(iMass),time=outputTimes(iOutput)),radius=radiusAlternate(iAlternate,iMass,iOutput),cosmologyParameters_=cosmologyParameters_,cosmologyFunctions_=cosmologyFunctions_,virialDensityContrast_=virialDensityContrast_)
           end do
           ! Integrate the unevolved subhalo mass function over the halo mass function to get the total subhalo mass function.
-          if (self%includeUnevolvedSubhaloMassFunction)                                                                                   &
-               & massFunctionCumulativeSubhalo          (iMass,iOutput)=integrator_%integrate(                                            &
-               &                                                                              log(massHalo(1)/subhaloMassMaximum       ), &
-               &                                                                              log(            haloMassEffectiveInfinity)  &
-               &                                                                             )
+          if (self%includeUnevolvedSubhaloMassFunction) then
+             iOutputIntegrand                                          =iOutput
+             iMassIntegrand                                            =iMass
+             massFunctionCumulativeSubhalo              (iMass,iOutput)=integrator_%integrate(                                            &
+                  &                                                                           log(massHalo(1)/subhaloMassMaximum       ), &
+                  &                                                                           log(            haloMassEffectiveInfinity)  &
+                  &                                                                          )
+          end if
           !![
 	  <objectDestructor name="massDistribution_"/>
           !!]
@@ -1054,8 +1074,10 @@ contains
        if (self%includeSplashbackRadius ) then
           call outputGroup%writeDataset  (radiusSplashback                              (:,iOutput),'haloSplashbackRadius'          ,'The splashback radius of halos.'                                            ,datasetReturned=dataset)
           call dataset%writeAttribute(unitType(megaParsec                ,"Mpc"       ,"Mpc"                     ),'units')
-          call outputGroup%writeDataset  (massSplashback                                (:,iOutput),'haloSplashbackMass'            ,'The splashback mass of halos.'                                              ,datasetReturned=dataset)
-          call dataset%writeAttribute(unitType(massSolar                 ,"M☉"        ,"solMass"                 ),'units')
+          if (self%darkMatterHaloSplashbackRadius_%massIsProvided()) then
+             call outputGroup%writeDataset  (massSplashback                             (:,iOutput),'haloSplashbackMass'            ,'The splashback mass of halos.'                                              ,datasetReturned=dataset)
+             call dataset%writeAttribute(unitType(massSolar              ,"M☉"        ,"solMass"                 ),'units')
+          end if
        end if
        call    outputGroup%writeDataset  (biasHalo                                      (:,iOutput),'haloBias'                      ,'The large scale linear bias of halos.'                                                              )
        call    outputGroup%writeDataset  (densityFieldRootVariance                      (:,iOutput),'haloSigma'                     ,'The mass fluctuation on the scale of the halo.'                                                     )
@@ -1096,9 +1118,9 @@ contains
       ! Extract integrand parameters.
       mass=exp(logMass)
       ! Return the differential halo mass function multiplied by the integrated unevolved subhalo mass function in such hosts.
-      subhaloMassFunctionIntegrand=+                                                                                                          mass                     &
-           &                       *haloMassFunction_            %differential(outputTimes(iOutput)                                          ,mass,node=tree%nodeBase) &
-           &                       *unevolvedSubhaloMassFunction_%integrated  (outputTimes(iOutput),massHalo(iMass),haloMassEffectiveInfinity,mass                   )
+      subhaloMassFunctionIntegrand=+                                                                                                                            mass                     &
+           &                       *haloMassFunction_            %differential(outputTimes(iOutputIntegrand)                                                   ,mass,node=tree%nodeBase) &
+           &                       *unevolvedSubhaloMassFunction_%integrated  (outputTimes(iOutputIntegrand),massHalo(iMassIntegrand),haloMassEffectiveInfinity,mass                   )
       return
     end function subhaloMassFunctionIntegrand
 
