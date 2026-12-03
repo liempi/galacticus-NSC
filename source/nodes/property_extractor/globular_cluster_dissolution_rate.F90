@@ -127,7 +127,7 @@ contains
     return
   end subroutine globularClusterDissolutionRateDestructor
 
-  double precision function globularClusterDissolutionRateExtract(self,node,time,instance)
+  function globularClusterDissolutionRateExtract(self,node,time,instance)
     !!{
     Implement a star Dissolution rate output analysis property extractor.
     !!}

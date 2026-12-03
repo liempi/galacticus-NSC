@@ -125,7 +125,7 @@ contains
     return
   end subroutine globularClusterInfallRateDestructor
 
-  double precision function globularClusterInfallRateExtract(self,node,time,instance)
+  function globularClusterInfallRateExtract(self,node,time,instance)
     !!{
     Implement a star Dissolution rate output analysis property extractor.
     !!}
@@ -172,7 +172,7 @@ contains
     return
   end subroutine globularClusterInfallRateDescriptions
 
-  double precision function globularClusterInfallRateUnitsInSI(self, time)
+  function globularClusterInfallRateUnitsInSI(self, time)
     !!{
     Return the units of the globularClusterInfallRate property in the SI system.
     !!}

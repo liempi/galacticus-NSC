@@ -133,19 +133,20 @@ contains
         surfaceDensityProfileExtract(i,2) =  0.0d0
       end do
     class default
+      ! Get the stellar mass distribution of the disk once - each call takes a reference that must be released.
+      massDistribution_=> node%massDistribution(                                 &
+           &                                    componentType=componentTypeDisk, &
+           &                                    massType     =massTypeStellar    &
+           &                                   )
       do i=1, 20
         coordinates      =[radii(i),Pi/2.0d0,0.0d0]
-        massDistribution_=> node%massDistribution(                                 &
-               &                                 componentType=componentTypeDisk, &
-               &                                 massType     =massTypeStellar    &
-                &                                 )
         surfaceDensityProfileExtract(i,1) =  massDistribution_%surfaceDensity(coordinates)
         surfaceDensityProfileExtract(i,2) =  radii(i)
       end do
+      !![
+      <objectDestructor name="massDistribution_"/>
+      !!]
     end select
-    !![
-        <objectDestructor name="massDistribution_"/>
-    !!]
     return
   end function surfaceDensityProfileExtract
 
@@ -181,7 +182,7 @@ contains
     return
   end subroutine surfaceDensityProfileDescriptions
 
-  subroutine surfaceDensityProfileColumnDescriptions(self,descriptions,values,valuesDescription,valuesUnitsInSI,time)
+  subroutine surfaceDensityProfileColumnDescriptions(self,descriptions,values,valuesDescription,valuesUnits,time)
     !!{
     Return column descriptions of the {\normalfont \ttfamily massProfile} property.
     !!}
@@ -191,13 +192,13 @@ contains
     type            (varying_string                         ), intent(inout), dimension(:), allocatable :: descriptions
     double precision                                         , intent(inout), dimension(:), allocatable :: values 
     type            (varying_string                         ), intent(  out)                            :: valuesDescription
-    double precision                                         , intent(  out)                            :: valuesUnitsInSI
+    type            (unitType                               ), intent(  out)                            :: valuesUnits
     !$GLC attributes unused :: time
 
     allocate(descriptions(20))
     allocate(values      (0))
     valuesDescription=var_str('')
-    valuesUnitsInSI  =0.0d0
+    valuesUnits      =unitType(0.0d0)
     descriptions     ='diskRadii'
     return
   end subroutine surfaceDensityProfileColumnDescriptions

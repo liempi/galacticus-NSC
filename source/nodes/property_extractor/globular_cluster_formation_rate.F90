@@ -126,7 +126,7 @@ contains
     return
   end subroutine globularClusterFormationRateDestructor
 
-  double precision function globularClusterFormationRateExtract(self,node,time,instance)
+  function globularClusterFormationRateExtract(self,node,time,instance)
     !!{
     Implement a star formation rate output analysis property extractor.
     !!}
@@ -173,7 +173,7 @@ contains
     return
   end subroutine globularClusterFormationRateDescriptions
 
-  double precision function globularClusterFormationRateUnitsInSI(self,time)
+  function globularClusterFormationRateUnitsInSI(self,time)
     !!{
     Return the units of the globularClusterFormationRate property in the SI system.
     !!}

@@ -125,7 +125,7 @@ contains
     return
   end subroutine globularClusterEvaporationRateDestructor
 
-  double precision function globularClusterEvaporationRateExtract(self,node,time,instance)
+  function globularClusterEvaporationRateExtract(self,node,time,instance)
     !!{
     Implement a star Evaporation rate output analysis property extractor.
     !!}
@@ -173,7 +173,7 @@ contains
     return
   end subroutine globularClusterEvaporationRateDescriptions
 
-  double precision function globularClusterEvaporationRateUnitsInSI(self, time)
+  function globularClusterEvaporationRateUnitsInSI(self, time)
     !!{
     Return the units of the globularClusterEvaporationRate property in the SI system.
     !!}
