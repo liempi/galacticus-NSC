@@ -74,7 +74,7 @@ contains
     <inputParameter>
       <name>efficiency</name>
       <defaultValue>7.0d-2</defaultValue>
-      <description>Efficiency of the globular cluster formation rate in the spheroid component.</description>
+      <description>Fraction of the star formation rate of the spheroid component that forms globular clusters. Clusters are counted in the stellar mass of the spheroid, so this must be less than the fraction of the star formation rate that remains in stars after recycling.</description>
       <source>parameters</source>
     </inputParameter>
     <objectBuilder class="starFormationRateSpheroids" name="starFormationRateSpheroids_" source="parameters"/>

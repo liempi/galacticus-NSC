@@ -118,7 +118,7 @@ contains
     spheroid => node%spheroid()
     if     (         spheroid%angularMomentum() <= 0.0d0 &
          &       .or.spheroid%radius         () <= 0.0d0 &
-         &       .or.spheroid%massGas        () <= 0.0d0 &
+         &       .or.spheroid%massGas        () <  0.0d0 &
          &       .or.spheroid%massStellar    () <= 0.0d0 &
          & ) return
     if (propertyInactive(propertyType)) return
@@ -128,8 +128,8 @@ contains
 
     if (rateGlobularClusterDissolution<=0.0d0.or.globularClusterMass<=0.0d0) return
 
-    call spheroid%massStellarRate           (+rateGlobularClusterDissolution)
-
+    ! Stars of dissolved clusters join the field stars of the spheroid. Both are counted in its stellar mass, so only the mass
+    ! in clusters changes.
     call spheroid%floatRank0MetaPropertyRate(                                            &
           &                                   self%globularClusterStellarMassSpheroidID, &
           &                                  -rateGlobularClusterDissolution             &

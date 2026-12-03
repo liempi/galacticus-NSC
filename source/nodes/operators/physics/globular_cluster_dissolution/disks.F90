@@ -118,7 +118,7 @@ contains
     disk => node%disk()
     if     (         disk%angularMomentum() <= 0.0d0 &
          &       .or.disk%radius         () <= 0.0d0 &
-         &       .or.disk%massGas        () <= 0.0d0 &
+         &       .or.disk%massGas        () <  0.0d0 &
          &       .or.disk%massStellar    () <= 0.0d0 &
          & ) return
     if (propertyInactive(propertyType)) return
@@ -128,8 +128,8 @@ contains
 
     if (rateGlobularClusterDissolution<=0.0d0.or.globularClusterMass<=0.0d0) return
 
-    call disk%massStellarRate           (+rateGlobularClusterDissolution)
-
+    ! Stars of dissolved clusters join the field stars of the disk. Both are counted in its stellar mass, so only the mass in
+    ! clusters changes.
     call disk%floatRank0MetaPropertyRate(                                        &
           &                               self%globularClusterStellarMassDiskID, &
           &                                   -rateGlobularClusterDissolution    &

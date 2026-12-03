@@ -40,7 +40,6 @@
    contains
      final     ::                                   globularClusterFormationDisksDestructor
      procedure :: differentialEvolutionScales    => globularClusterFormationDisksDifferentialEvolutionScales
-     procedure :: differentialEvolutionInactives => globularClusterFormationDisksDifferentialEvolutionInactives
      procedure :: differentialEvolution          => globularClusterFormationDisksDifferentialEvolution
      procedure :: galaxiesMerge                  => globularClusterFormationDisksGalaxiesMerge
   end type nodeOperatorGlobularClusterFormationDisks
@@ -113,28 +112,6 @@ contains
     return
   end subroutine globularClusterFormationDisksDestructor
   
-  subroutine globularClusterFormationDisksDifferentialEvolutionInactives(self,node)
-    !!{
-    Mark disk as inactive for ODE solving.    
-    !!}
-    use :: Galacticus_Nodes, only : nodeComponentDisk
-    implicit none
-    class(nodeOperatorGlobularClusterFormationDisks), intent(inout) :: self
-    type (treeNode                                 ), intent(inout) :: node
-    class(nodeComponentDisk                        ), pointer       :: disk
-    
-    ! Get disk component.
-    disk => node%disk()
-    ! Mark as inactive.
-    select type (disk)
-    type is (nodeComponentDisk)
-       ! Disk does not yet exist - nothing to do here.
-    class default
-       call disk%floatRank0MetaPropertyInactive(self%globularClusterStellarMassDiskID)
-    end select
-    return
-  end subroutine globularClusterFormationDisksDifferentialEvolutionInactives
-
   subroutine globularClusterFormationDisksDifferentialEvolutionScales(self,node)
     !!{
     Set absolute ODE solver scale for the unweighted and time-weighted stellar masses.
@@ -183,16 +160,17 @@ contains
          &  .or. disk%radius         () < 0.0d0      &
          &  .or. disk%massGas        () < 0.0d0      &
          & ) return
+    ! Globular cluster mass is never marked as inactive, because the infall rate depends on it, and that rate changes active
+    ! properties (stellar masses). There is therefore nothing to do during inactive property solving.
     if (propertyInactive(propertyType)) return
 
     rateGlobularClusterFormation=self%globularClusterFormationRateDisks_%rate(node)
 
     if (rateGlobularClusterFormation <= 0.0d0) return
 
-    call disk%massStellarRate           (                                        & 
-          &                              -rateGlobularClusterFormation           &
-          &                             )
-
+    ! Globular clusters are part of the stars of the disk, which the star formation operator already adds to its stellar
+    ! mass, so only record how much of that mass is in clusters. The efficiency must therefore stay below the fraction of the
+    ! star formation rate which remains in stars after recycling, or the cluster mass would exceed the stellar mass.
     call disk%floatRank0MetaPropertyRate(                                        &
           &                               self%globularClusterStellarMassDiskID, &
           &                              +rateGlobularClusterFormation           &
@@ -225,17 +203,25 @@ contains
 
     ! Get mass movement descriptors.
     call self%mergerMassMovements_%get(node,destinationGasSatellite,destinationStarsSatellite,destinationGasHost,destinationStarsHost,mergerIsMajor)
-    ! Move star formation rates within the host if necessary.
+    ! Move the clusters of the host along with its stars, if those move. The source component is emptied, so that clusters are
+    ! moved rather than copied. This also makes a second application of this function (by the other globular cluster formation
+    ! operator) move nothing.
     select case (destinationStarsHost%ID)
     case (destinationMergerDisk    %ID)
        call diskHost                     %floatRank0MetaPropertySet(                                        self%globularClusterStellarMassDiskID     , &
             &                                                       +diskHost    %floatRank0MetaPropertyGet(self%globularClusterStellarMassDiskID    )  &
             &                                                       +spheroidHost%floatRank0MetaPropertyGet(self%globularClusterStellarMassSpheroidID)  &
             &                                                      )
+       call spheroidHost                 %floatRank0MetaPropertySet(                                        self%globularClusterStellarMassSpheroidID , &
+            &                                                       +0.0d0                                                                              &
+            &                                                      )
     case (destinationMergerSpheroid%ID)
        call spheroidHost                 %floatRank0MetaPropertySet(                                        self%globularClusterStellarMassSpheroidID , &
             &                                                       +diskHost    %floatRank0MetaPropertyGet(self%globularClusterStellarMassDiskID    )  &
             &                                                       +spheroidHost%floatRank0MetaPropertyGet(self%globularClusterStellarMassSpheroidID)  & 
+            &                                                      )
+       call diskHost                     %floatRank0MetaPropertySet(                                        self%globularClusterStellarMassDiskID     , &
+            &                                                       +0.0d0                                                                              &
             &                                                      )
     case (destinationMergerUnmoved %ID)
        ! Do nothing.

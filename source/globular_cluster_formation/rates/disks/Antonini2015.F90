@@ -73,7 +73,7 @@ contains
     <inputParameter>
       <name>efficiency</name>
       <defaultValue>7.0d-2</defaultValue>
-      <description>Efficiency of the globular cluster formation rate in the disk component.</description>
+      <description>Fraction of the star formation rate of the disk component that forms globular clusters. Clusters are counted in the stellar mass of the disk, so this must be less than the fraction of the star formation rate that remains in stars after recycling.</description>
       <source>parameters</source>
     </inputParameter>
     <objectBuilder class="starFormationRateDisks" name="starFormationRateDisks_" source="parameters"/>
