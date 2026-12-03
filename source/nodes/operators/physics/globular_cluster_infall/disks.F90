@@ -17,45 +17,52 @@
 !!    You should have received a copy of the GNU General Public License
 !!    along with Galacticus.  If not, see <http://www.gnu.org/licenses/>.
 
-  !!{
-  Implements a node operator class that performs star formation in disks.
+  !!{RST
+  Implements a node operator class that moves globular clusters which fall in to the center of a disk to the nuclear star
+  cluster.
   !!}
 
   use :: Globular_Cluster_Infall_Rates_Disks, only : globularClusterInfallRateDisksClass
 
   !![
-  <nodeOperator name="nodeOperatorglobularClusterInfallDisks">
-   <description>A node operator class that performs star formation.</description>
+  <nodeOperator name="nodeOperatorglobularClusterInfallDisks" docformat="rst">
+   <description>
+   A node operator class that removes the globular clusters which fall in to the center of a disk by dynamical friction, at the
+   rate given by ``[globularClusterInfallRateDisks]``. A fraction ``[fraction]`` of the mass that falls in reaches the nuclear
+   star cluster, along with its share of the stellar abundances and histories of the disk. The rest is stripped from the clusters
+   on their way in, and stays in the disk as field stars. This fraction is :math:`\mathcal{F}` in equation 21 of
+   :cite:t:`antonini_coevolution_2015`. A nuclear star cluster is created if none exists.
+   </description>
   </nodeOperator>
   !!]
   type, extends(nodeOperatorClass) :: nodeOperatorglobularClusterInfallDisks
-     !!{
-     A node operator class that performs star formation.
+     !!{RST
+     A node operator class that moves globular clusters which fall in to the center of a disk to the nuclear star cluster.
      !!}
      private
      class  (globularClusterInfallRateDisksClass), pointer :: globularClusterInfallRateDisks_ => null()
-     integer                                               :: globularClusterStellarMassDiskID         , globularClusterInfallTimescaleDiskID
-     double precision                                      :: fraction 
+     integer                                               :: globularClusterStellarMassDiskID
+     double precision                                      :: fraction
    contains
      final     ::                                   globularClusterInfallDisksDestructor
      procedure :: differentialEvolutionScales    => globularClusterInfallDisksDifferentialEvolutionScales
-     procedure :: differentialEvolutionInactives => globularClusterInfallDisksDifferentialEvolutionInactives
      procedure :: differentialEvolution          => globularClusterInfallDisksDifferentialEvolution
   end type nodeOperatorglobularClusterInfallDisks
-  
+
   interface nodeOperatorglobularClusterInfallDisks
-     !!{
-     Constructors for the {\normalfont \ttfamily globularClusterFormationDisks} node operator class.
+     !!{RST
+     Constructors for the :galacticus-class:`nodeOperatorglobularClusterInfallDisks` node operator class.
      !!}
      module procedure globularClusterInfallDisksConstructorParameters
      module procedure globularClusterInfallDisksConstructorInternal
   end interface nodeOperatorglobularClusterInfallDisks
-  
+
 contains
 
   function globularClusterInfallDisksConstructorParameters(parameters) result(self)
-    !!{
-    Constructor for the {\normalfont \ttfamily globularClusterFormation} node operator class which takes a parameter set as input.
+    !!{RST
+    Constructor for the :galacticus-class:`nodeOperatorglobularClusterInfallDisks` node operator class which takes a parameter set
+    as input.
     !!}
     use :: Input_Parameters, only : inputParameters
     implicit none
@@ -69,7 +76,7 @@ contains
       <name>fraction</name>
       <defaultValue>0.5d0</defaultValue>
       <source>parameters</source>
-      <description>Fraction of the the globular clusters that survives to merge with the nuclear star cluster.</description>
+      <description>Fraction of the mass of infalling globular clusters that reaches the nuclear star cluster. The rest is stripped from the clusters on their way in, and stays in the disk as field stars.</description>
     </inputParameter>
     <objectBuilder class="globularClusterInfallRateDisks" name="globularClusterInfallRateDisks_" source="parameters"/>
     !!]
@@ -82,8 +89,8 @@ contains
   end function globularClusterInfallDisksConstructorParameters
 
   function globularClusterInfallDisksConstructorInternal(fraction,globularClusterInfallRateDisks_) result(self)
-    !!{
-    Internal constructor for the {\normalfont \ttfamily globularClusterFormationDisks} node operator class.
+    !!{RST
+    Internal constructor for the :galacticus-class:`nodeOperatorglobularClusterInfallDisks` node operator class.
     !!}
     implicit none
     type (nodeOperatorglobularClusterInfallDisks)                        :: self
@@ -91,15 +98,14 @@ contains
     double precision                             , intent(in  )          :: fraction
     !![
     <constructorAssign variables="fraction,*globularClusterInfallRateDisks_"/>
-    <addMetaProperty component="disk" name="globularClusterStellarMassDisk"     id="self%globularClusterStellarMassDiskID"     isEvolvable="yes" isCreator="no"/>
-    <addMetaProperty component="disk" name="globularClusterInfallTimescaleDisk" id="self%globularClusterInfallTimescaleDiskID" isEvolvable="yes"  isCreator="no"/>
+    <addMetaProperty component="disk" name="globularClusterStellarMassDisk" id="self%globularClusterStellarMassDiskID" isEvolvable="yes" isCreator="no"/>
     !!]
     return
   end function globularClusterInfallDisksConstructorInternal
 
   subroutine globularClusterInfallDisksDestructor(self)
-    !!{
-    Destructor for the {\normalfont \ttfamily globularClusterFormationDisks} node operator class.
+    !!{RST
+    Destructor for the :galacticus-class:`nodeOperatorglobularClusterInfallDisks` node operator class.
     !!}
     implicit none
     type(nodeOperatorglobularClusterInfallDisks), intent(inout) :: self
@@ -109,33 +115,10 @@ contains
     !!]
     return
   end subroutine globularClusterInfallDisksDestructor
-  
-  subroutine globularClusterInfallDisksDifferentialEvolutionInactives(self,node)
-    !!{
-    Mark disk as inactive for ODE solving.    
-    !!}
-    use :: Galacticus_Nodes, only : nodeComponentDisk
-    implicit none
-    class(nodeOperatorglobularClusterInfallDisks), intent(inout) :: self
-    type (treeNode                              ), intent(inout) :: node
-    class(nodeComponentDisk                     ), pointer       :: disk
-    
-    ! Get disk component.
-    disk => node%disk()
-    ! Mark as inactive.
-    select type (disk)
-    type is (nodeComponentDisk)
-       ! Disk does not yet exist - nothing to do here.
-    class default
-       call disk%floatRank0MetaPropertyInactive(self%globularClusterStellarMassDiskID)
-    end select
-    return
-  end subroutine globularClusterInfallDisksDifferentialEvolutionInactives
-
 
   subroutine globularClusterInfallDisksDifferentialEvolutionScales(self,node)
-    !!{
-    Set absolute ODE solver scale for the energy radiated from the hot halo due to cooling following the model of \cite{benson_galaxy_2010-1}.
+    !!{RST
+    Set the absolute ODE solver scale for the mass of globular clusters in the disk.
     !!}
     use :: Galacticus_Nodes, only : nodeComponentDisk
     implicit none
@@ -143,9 +126,9 @@ contains
     type            (treeNode                              ), intent(inout) :: node
     double precision                                        , parameter     :: scaleRelative=+1.0d-6
     class           (nodeComponentDisk                     ), pointer       :: disk
-   
+
     disk => node%disk()
-    
+
     select type (disk)
     type is (nodeComponentDisk)
     class default
@@ -155,8 +138,8 @@ contains
   end subroutine globularClusterInfallDisksDifferentialEvolutionScales
 
   subroutine globularClusterInfallDisksDifferentialEvolution(self,node,interrupt,functionInterrupt,propertyType)
-    !!{
-    Perform globular cluster dissolution in a disk.
+    !!{RST
+    Move the globular clusters which fall in to the center of the disk to the nuclear star cluster.
     !!}
     use :: Galacticus_Nodes    , only : propertyInactive, propertyTypeActive      , propertyEvaluate, nodeComponentDisk, &
             &                           nodeComponentNSC, nodeComponentNSCStandard
@@ -173,65 +156,71 @@ contains
     type            (abundances                            ), save                   :: stellarAbundancesRates
     !$omp threadprivate(stellarAbundancesRates)
     type            (history                               )                         :: historyTransferRate
-    double precision                                                                 :: rateGlobularClusterInfall, globularClusterInfallTimescale
+    double precision                                                                 :: rateGlobularClusterInfall, rateNuclearStarClusterGrowth, &
+         &                                                                              fractionTransferRate
     ! Check for a realistic disk, return immediately if disk is unphysical.
     disk => node%disk()
     if     (         disk%angularMomentum() <= 0.0d0 &
          &       .or.disk%radius         () <= 0.0d0 &
-         &       .or.disk%massGas        () <= 0.0d0 &
+         &       .or.disk%massGas        () <  0.0d0 &
          &       .or.disk%massStellar    () <= 0.0d0 &
          & ) return
+    ! Globular cluster mass is never marked as inactive, because the infall rate depends on it, and that rate changes active
+    ! properties (stellar masses). There is therefore nothing to do during inactive property solving.
     if (propertyInactive(propertyType)) return
-
-    rateGlobularClusterInfall     =self%fraction*self%globularClusterInfallRateDisks_%rate(node)
-    globularClusterInfallTimescale=disk%floatRank0MetaPropertyGet(self%globularClusterInfallTimescaleDiskID)
-
+    ! Find the rate at which globular clusters fall in. All of them leave the cluster population, but only the fraction [fraction]
+    ! of their mass reaches the nuclear star cluster (equation 21 of Antonini, Barausse & Silk 2015). The rest is stripped from the
+    ! clusters on their way in, and stays in the disk as field stars. Since cluster mass is counted in the stellar mass of the
+    ! disk, only the stars that reach the nuclear star cluster leave the disk.
+    rateGlobularClusterInfall=self%globularClusterInfallRateDisks_%rate(node)
     if (rateGlobularClusterInfall <= 0.0d0) return
-
-    ! Get nuclear star cluster component
+    rateNuclearStarClusterGrowth=+self%fraction                &
+         &                       *rateGlobularClusterInfall
+    ! Get the nuclear star cluster component.
     nuclearStarCluster => node%NSC()
-
-    ! Detect nuclear star cluster component type.
     select type (nuclearStarCluster)
     type is (nodeComponentNSC)
-       ! Generic type - interrupt and create a nuclear star cluster.
-       interrupt         =  .true.
-       functionInterrupt => nuclearStarClusterCreate
-       return
-    class default
-       ! A nuclear star cluster exists - continue processing.
-       ! Remove stars from the disk component and add to the nuclear star cluster component.
-       call disk             %floatRank0MetaPropertyRate(                                       &
-          &                                              self%globularClusterStellarMassDiskID, &
-          &                                                  -rateGlobularClusterInfall         &
-          &                                             )
-       ! WARNING, here we need to adjust stellar histories in both, disk and nuclear star cluster components.
-       call nuclearStarCluster%massStellarRate(+rateGlobularClusterInfall)
-        stellarAbundancesRates=max(zeroAbundances,disk%abundancesStellar    ())/globularClusterInfallTimescale
-       call                                       disk%abundancesStellarRate(-stellarAbundancesRates,interrupt,functionInterrupt)
-       call                         nuclearStarCluster%abundancesStellarRate(-stellarAbundancesRates,interrupt,functionInterrupt)
-       ! Stellar properties history.
-       historyTransferRate=disk%stellarPropertiesHistory()
-       if (historyTransferRate%exists()) then
-        historyTransferRate=historyTransferRate/globularClusterInfallTimescale
-        call               disk%stellarPropertiesHistoryRate(-historyTransferRate                            )
-        call nuclearStarCluster%stellarPropertiesHistoryRate(+historyTransferRate,interrupt,functionInterrupt)
+       ! Generic type, so there is no nuclear star cluster yet. If any stars are to reach it, interrupt and create one.
+       if (rateNuclearStarClusterGrowth > 0.0d0) then
+          interrupt         =  .true.
+          functionInterrupt => nuclearStarClusterCreate
+          return
        end if
-       call historyTransferRate%destroy()
-       ! Star formation history.
-       historyTransferRate=disk%starFormationHistory()
-       if (historyTransferRate%exists()) then
-        historyTransferRate=historyTransferRate/globularClusterInfallTimescale
-        call               disk%starFormationHistoryRate(-historyTransferRate                            )
-        call nuclearStarCluster%starFormationHistoryRate(+historyTransferRate,interrupt,functionInterrupt)
-       end if
-       call historyTransferRate%destroy()
     end select
+    ! Remove the infalling clusters from the part of the stellar mass of the disk that is in clusters.
+    call disk%floatRank0MetaPropertyRate(self%globularClusterStellarMassDiskID,-rateGlobularClusterInfall)
+    if (rateNuclearStarClusterGrowth <= 0.0d0) return
+    ! Move the stars that reach the center from the disk to the nuclear star cluster.
+    call               disk%massStellarRate(-rateNuclearStarClusterGrowth)
+    call nuclearStarCluster%massStellarRate(+rateNuclearStarClusterGrowth)
+    ! Clusters are assumed to share the stellar abundances and histories of the disk. Move the share of these carried by the stars
+    ! that reach the center, i.e. the fraction of the stellar mass of the disk which reaches the nuclear star cluster per unit time.
+    fractionTransferRate=+rateNuclearStarClusterGrowth &
+         &               /disk%massStellar()
+    stellarAbundancesRates=max(zeroAbundances,disk%abundancesStellar())*fractionTransferRate
+    call               disk%abundancesStellarRate(-stellarAbundancesRates,interrupt,functionInterrupt)
+    call nuclearStarCluster%abundancesStellarRate(+stellarAbundancesRates,interrupt,functionInterrupt)
+    ! Stellar properties history.
+    historyTransferRate=disk%stellarPropertiesHistory()
+    if (historyTransferRate%exists()) then
+       historyTransferRate=historyTransferRate*fractionTransferRate
+       call               disk%stellarPropertiesHistoryRate(-historyTransferRate                            )
+       call nuclearStarCluster%stellarPropertiesHistoryRate(+historyTransferRate,interrupt,functionInterrupt)
+    end if
+    call historyTransferRate%destroy()
+    ! Star formation history.
+    historyTransferRate=disk%starFormationHistory()
+    if (historyTransferRate%exists()) then
+       historyTransferRate=historyTransferRate*fractionTransferRate
+       call               disk%starFormationHistoryRate(-historyTransferRate                            )
+       call nuclearStarCluster%starFormationHistoryRate(+historyTransferRate,interrupt,functionInterrupt)
+    end if
+    call historyTransferRate%destroy()
     return
   end subroutine globularClusterInfallDisksDifferentialEvolution
 
   subroutine nuclearStarClusterCreate(node,timeEnd)
-    !!{
+    !!{RST
     Creates the nuclear star cluster via interrupt.
     !!}
     use :: Galacticus_Nodes, only : nodeComponentNSC, treeNode
@@ -242,5 +231,5 @@ contains
     !$GLC attributes unused :: timeEnd
 
     nuclearStarCluster => node%NSC(autoCreate=.true.)
-    return 
+    return
   end subroutine nuclearStarClusterCreate

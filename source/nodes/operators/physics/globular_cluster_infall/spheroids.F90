@@ -17,43 +17,51 @@
 !!    You should have received a copy of the GNU General Public License
 !!    along with Galacticus.  If not, see <http://www.gnu.org/licenses/>.
 
-  !!{
-  Implements a node operator class that performs star formation in spheroids.
+  !!{RST
+  Implements a node operator class that moves globular clusters which fall in to the center of a spheroid to the nuclear star
+  cluster.
   !!}
 
   use :: Globular_Cluster_Infall_Rates_Spheroids, only : globularClusterInfallRateSpheroidsClass
 
   !![
-  <nodeOperator name="nodeOperatorglobularClusterInfallSpheroids">
-   <description>A node operator class that performs star formation.</description>
+  <nodeOperator name="nodeOperatorglobularClusterInfallSpheroids" docformat="rst">
+   <description>
+   A node operator class that removes the globular clusters which fall in to the center of a spheroid by dynamical friction, at
+   the rate given by ``[globularClusterInfallRateSpheroids]``. A fraction ``[fraction]`` of the mass that falls in reaches the
+   nuclear star cluster, along with its share of the stellar abundances and histories of the spheroid. The rest is stripped from
+   the clusters on their way in, and stays in the spheroid as field stars. This fraction is :math:`\mathcal{F}` in equation 21 of
+   :cite:t:`antonini_coevolution_2015`. A nuclear star cluster is created if none exists.
+   </description>
   </nodeOperator>
   !!]
   type, extends(nodeOperatorClass) :: nodeOperatorglobularClusterInfallSpheroids
-     !!{
-     A node operator class that performs star formation.
+     !!{RST
+     A node operator class that moves globular clusters which fall in to the center of a spheroid to the nuclear star cluster.
      !!}
      private
      class  (globularClusterInfallRateSpheroidsClass), pointer :: globularClusterInfallRateSpheroids_ => null()
-     integer                                                   :: globularClusterStellarMassSpheroidID         , globularClusterInfallTimescaleSpheroidID
-     double precision                                          :: fraction 
+     integer                                                   :: globularClusterStellarMassSpheroidID
+     double precision                                          :: fraction
    contains
      final     ::                          globularClusterInfallSpheroidsDestructor
      procedure :: differentialEvolution => globularClusterInfallSpheroidDifferentialEvolution
   end type nodeOperatorglobularClusterInfallSpheroids
-  
+
   interface nodeOperatorglobularClusterInfallSpheroids
-     !!{
-     Constructors for the {\normalfont \ttfamily globularClusterFormationSpheroids} node operator class.
+     !!{RST
+     Constructors for the :galacticus-class:`nodeOperatorglobularClusterInfallSpheroids` node operator class.
      !!}
      module procedure globularClusterInfallSpheroidsConstructorParameters
      module procedure globularClusterInfallSpheroidsConstructorInternal
   end interface nodeOperatorglobularClusterInfallSpheroids
-  
+
 contains
 
   function globularClusterInfallSpheroidsConstructorParameters(parameters) result(self)
-    !!{
-    Constructor for the {\normalfont \ttfamily globularClusterFormation} node operator class which takes a parameter set as input.
+    !!{RST
+    Constructor for the :galacticus-class:`nodeOperatorglobularClusterInfallSpheroids` node operator class which takes a parameter
+    set as input.
     !!}
     use :: Input_Parameters, only : inputParameters
     implicit none
@@ -67,7 +75,7 @@ contains
       <name>fraction</name>
       <defaultValue>0.5d0</defaultValue>
       <source>parameters</source>
-      <description>Fraction of the the globular clusters that survives to merge with the nuclear star cluster.</description>
+      <description>Fraction of the mass of infalling globular clusters that reaches the nuclear star cluster. The rest is stripped from the clusters on their way in, and stays in the spheroid as field stars.</description>
     </inputParameter>
     <objectBuilder class="globularClusterInfallRateSpheroids" name="globularClusterInfallRateSpheroids_" source="parameters"/>
     !!]
@@ -80,8 +88,8 @@ contains
   end function globularClusterInfallSpheroidsConstructorParameters
 
   function globularClusterInfallSpheroidsConstructorInternal(fraction,globularClusterInfallRateSpheroids_) result(self)
-    !!{
-    Internal constructor for the {\normalfont \ttfamily globularClusterFormationDisks} node operator class.
+    !!{RST
+    Internal constructor for the :galacticus-class:`nodeOperatorglobularClusterInfallSpheroids` node operator class.
     !!}
     implicit none
     type (nodeOperatorglobularClusterInfallSpheroids)                        :: self
@@ -91,15 +99,14 @@ contains
     <constructorAssign variables="fraction,*globularClusterInfallRateSpheroids_"/>
     !!]
     !![
-    <addMetaProperty component="spheroid" name="globularClusterStellarMassSpheroid"     id="self%globularClusterStellarMassSpheroidID"     isEvolvable="yes" isCreator="no"/>
-    <addMetaProperty component="spheroid" name="globularClusterInfallTimescaleSpheroid" id="self%globularClusterInfallTimescaleSpheroidID" isEvolvable="yes" isCreator="no"/>
+    <addMetaProperty component="spheroid" name="globularClusterStellarMassSpheroid" id="self%globularClusterStellarMassSpheroidID" isEvolvable="yes" isCreator="no"/>
     !!]
     return
   end function globularClusterInfallSpheroidsConstructorInternal
 
   subroutine globularClusterInfallSpheroidsDestructor(self)
-    !!{
-    Destructor for the {\normalfont \ttfamily globularClusterFormationDisks} node operator class.
+    !!{RST
+    Destructor for the :galacticus-class:`nodeOperatorglobularClusterInfallSpheroids` node operator class.
     !!}
     implicit none
     type(nodeOperatorglobularClusterInfallSpheroids), intent(inout) :: self
@@ -109,10 +116,10 @@ contains
     !!]
     return
   end subroutine globularClusterInfallSpheroidsDestructor
-  
+
   subroutine globularClusterInfallSpheroidDifferentialEvolution(self,node,interrupt,functionInterrupt,propertyType)
-    !!{
-    Perform globular cluster dissolution in an spheroid.
+    !!{RST
+    Move the globular clusters which fall in to the center of the spheroid to the nuclear star cluster.
     !!}
     use :: Galacticus_Nodes    , only : propertyInactive, propertyTypeActive      , propertyEvaluate, nodeComponentSpheroid, &
             &                           nodeComponentNSC, nodeComponentNSCStandard
@@ -129,66 +136,70 @@ contains
     type            (abundances                                ), save                   :: stellarAbundancesRates
     !$omp threadprivate(stellarAbundancesRates)
     type            (history                                   )                         :: historyTransferRate
-    double precision                                                                     :: rateGlobularClusterInfall, globularClusterInfallTimescale
-    ! Check for a realistic disk, return immediately if spheroid is unphysical.
+    double precision                                                                     :: rateGlobularClusterInfall, rateNuclearStarClusterGrowth, &
+         &                                                                                  fractionTransferRate
+    ! Check for a realistic spheroid, return immediately if spheroid is unphysical.
     spheroid => node%spheroid()
     if     (         spheroid%angularMomentum() <= 0.0d0 &
          &       .or.spheroid%radius         () <= 0.0d0 &
-         &       .or.spheroid%massGas        () <= 0.0d0 &
+         &       .or.spheroid%massGas        () <  0.0d0 &
          &       .or.spheroid%massStellar    () <= 0.0d0 &
          & ) return
     if (propertyInactive(propertyType)) return
-
-    rateGlobularClusterInfall     =self%fraction*self%globularClusterInfallRateSpheroids_%rate(node)
-    globularClusterInfallTimescale=spheroid%floatRank0MetaPropertyGet(self%globularClusterInfallTimescaleSpheroidID)
-
-    if (rateGlobularClusterInfall<=0.0d0) return
-
-    ! Get nuclear star cluster component
-    nuclearStarCluster=>node%NSC()
-
-    ! Detect nuclear star cluster component type.
+    ! Find the rate at which globular clusters fall in. All of them leave the cluster population, but only the fraction [fraction]
+    ! of their mass reaches the nuclear star cluster (equation 21 of Antonini, Barausse & Silk 2015). The rest is stripped from the
+    ! clusters on their way in, and stays in the spheroid as field stars. Since cluster mass is counted in the stellar mass of the
+    ! spheroid, only the stars that reach the nuclear star cluster leave the spheroid.
+    rateGlobularClusterInfall=self%globularClusterInfallRateSpheroids_%rate(node)
+    if (rateGlobularClusterInfall <= 0.0d0) return
+    rateNuclearStarClusterGrowth=+self%fraction                &
+         &                       *rateGlobularClusterInfall
+    ! Get the nuclear star cluster component.
+    nuclearStarCluster => node%NSC()
     select type (nuclearStarCluster)
     type is (nodeComponentNSC)
-       ! Generic type - interrupt and create a nuclear star cluster.
-       interrupt         =  .true.
-       functionInterrupt => nuclearStarClusterCreate
-       return
-    class default
-       ! A nuclear star cluster exists - continue processing.
-       ! Remove gas from the spheroid component and add to the nuclear star cluster component.
-       call spheroid          %floatRank0MetaPropertyRate(                                           &
-          &                                               self%globularClusterStellarMassSpheroidID, &
-          &                                                  -rateGlobularClusterInfall              &
-          &                                              )
-       ! WARNING, here we need to adjust stellar histories in both, spheroid and nuclear star cluster components.
-       call nuclearStarCluster%massStellarRate        (+rateGlobularClusterInfall)
-          ! Stellar abundances.
-       stellarAbundancesRates=max(zeroAbundances,spheroid%abundancesStellar  ())/globularClusterInfallTimescale
-       call                                      spheroid%abundancesStellarRate(-stellarAbundancesRates,interrupt,functionInterrupt)
-       call                            nuclearStarCluster%abundancesStellarRate(-stellarAbundancesRates,interrupt,functionInterrupt)
-       ! Stellar properties history.
-       historyTransferRate=spheroid%stellarPropertiesHistory()
-       if (historyTransferRate%exists()) then
-        historyTransferRate=historyTransferRate/globularClusterInfallTimescale
-        call           spheroid%stellarPropertiesHistoryRate(-historyTransferRate                            )
-        call nuclearStarCluster%stellarPropertiesHistoryRate(+historyTransferRate,interrupt,functionInterrupt)
+       ! Generic type, so there is no nuclear star cluster yet. If any stars are to reach it, interrupt and create one.
+       if (rateNuclearStarClusterGrowth > 0.0d0) then
+          interrupt         =  .true.
+          functionInterrupt => nuclearStarClusterCreate
+          return
        end if
-       call historyTransferRate%destroy()
-       ! Star formation history.
-       historyTransferRate=spheroid%starFormationHistory()
-       if (historyTransferRate%exists()) then
-        historyTransferRate=historyTransferRate/globularClusterInfallTimescale
-        call           spheroid%starFormationHistoryRate(-historyTransferRate                            )
-        call nuclearStarCluster%starFormationHistoryRate(+historyTransferRate,interrupt,functionInterrupt)
-       end if
-       call historyTransferRate%destroy()
     end select
+    ! Remove the infalling clusters from the part of the stellar mass of the spheroid that is in clusters.
+    call spheroid%floatRank0MetaPropertyRate(self%globularClusterStellarMassSpheroidID,-rateGlobularClusterInfall)
+    if (rateNuclearStarClusterGrowth <= 0.0d0) return
+    ! Move the stars that reach the center from the spheroid to the nuclear star cluster.
+    call           spheroid%massStellarRate(-rateNuclearStarClusterGrowth)
+    call nuclearStarCluster%massStellarRate(+rateNuclearStarClusterGrowth)
+    ! Clusters are assumed to share the stellar abundances and histories of the spheroid. Move the share of these carried by the
+    ! stars that reach the center, i.e. the fraction of the stellar mass of the spheroid which reaches the nuclear star cluster per
+    ! unit time.
+    fractionTransferRate=+rateNuclearStarClusterGrowth &
+         &               /spheroid%massStellar()
+    stellarAbundancesRates=max(zeroAbundances,spheroid%abundancesStellar())*fractionTransferRate
+    call           spheroid%abundancesStellarRate(-stellarAbundancesRates,interrupt,functionInterrupt)
+    call nuclearStarCluster%abundancesStellarRate(+stellarAbundancesRates,interrupt,functionInterrupt)
+    ! Stellar properties history.
+    historyTransferRate=spheroid%stellarPropertiesHistory()
+    if (historyTransferRate%exists()) then
+       historyTransferRate=historyTransferRate*fractionTransferRate
+       call           spheroid%stellarPropertiesHistoryRate(-historyTransferRate                            )
+       call nuclearStarCluster%stellarPropertiesHistoryRate(+historyTransferRate,interrupt,functionInterrupt)
+    end if
+    call historyTransferRate%destroy()
+    ! Star formation history.
+    historyTransferRate=spheroid%starFormationHistory()
+    if (historyTransferRate%exists()) then
+       historyTransferRate=historyTransferRate*fractionTransferRate
+       call           spheroid%starFormationHistoryRate(-historyTransferRate                            )
+       call nuclearStarCluster%starFormationHistoryRate(+historyTransferRate,interrupt,functionInterrupt)
+    end if
+    call historyTransferRate%destroy()
     return
   end subroutine globularClusterInfallSpheroidDifferentialEvolution
 
   subroutine nuclearStarClusterCreate(node,timeEnd)
-    !!{
+    !!{RST
     Creates the nuclear star cluster via interrupt.
     !!}
     use :: Galacticus_Nodes, only : nodeComponentNSC, treeNode
@@ -199,5 +210,5 @@ contains
     !$GLC attributes unused :: timeEnd
 
     nuclearStarCluster => node%NSC(autoCreate=.true.)
-    return 
+    return
   end subroutine nuclearStarClusterCreate
