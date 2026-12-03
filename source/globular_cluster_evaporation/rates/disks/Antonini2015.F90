@@ -17,47 +17,60 @@
 !!    You should have received a copy of the GNU General Public License
 !!    along with Galacticus.  If not, see <http://www.gnu.org/licenses/>.
 
-  !!{
-  Implementation of a globular cluster evaporation rate in galactic disks which computes the  rate over
-  the disk.
+  !!{RST
+  Implementation of the rate of evaporation of globular clusters in galactic disks of :cite:t:`antonini_coevolution_2015`.
   !!}
 
   !![
-  <globularClusterEvaporationRateDisks name="globularClusterEvaporationRateDisksAntonini2015">
+  <globularClusterEvaporationRateDisks name="globularClusterEvaporationRateDisksAntonini2015" docformat="rst">
    <description>
-    A globular cluster formation rate in galactic disks which computes the rate by multiply the star formation rate of the disk by a factor. Specifically, the globular cluster formation rate is given by
-    \begin{equation}
-     \dot{M}_\mathrm{disk}^\mathrm{gc} = f_\mathrm{gc} \dot{\Sigma}_\star(r) \mathrm{d}r,
-    \end{equation}
-    where $\dot{\Sigma}_\star(r)$ is the surface density of star formation rate.
+   A globular cluster evaporation rate in galactic disks following the model of :cite:t:`antonini_coevolution_2015`. A cluster of
+   mass :math:`m` loses its stars by two-body relaxation on a timescale (their equation 14)
+
+   .. math::
+
+      t_\mathrm{ev}(m) = 17\,\mathrm{Gyr} \left(\frac{m}{2\times 10^5\,\mathrm{M}_\odot}\right),
+
+   independent of its position in the galaxy. Clusters are distributed in mass as :math:`\mathrm{d}N/\mathrm{d}m \propto m^{-2}`
+   between :math:`m_\mathrm{min}=`\ ``[massMinimumGlobularClusters]`` and :math:`m_\mathrm{max}=`\ ``[massMaximumGlobularClusters]``,
+   and the mass in clusters, :math:`M_\mathrm{gc}`, is lost at a rate
+
+   .. math::
+
+      \dot{M}_\mathrm{gc} = M_\mathrm{gc} \int_{m_\mathrm{min}}^{m_\mathrm{max}} \frac{\mathrm{d}m}{m \ln(m_\mathrm{max}/m_\mathrm{min})} \frac{1}{t_\mathrm{ev}(m)} = M_\mathrm{gc} \frac{2\times 10^5\,\mathrm{M}_\odot}{17\,\mathrm{Gyr}} \frac{m_\mathrm{min}^{-1}-m_\mathrm{max}^{-1}}{\ln(m_\mathrm{max}/m_\mathrm{min})}.
+
+   Clusters are weighted by their mass, :math:`m\,\mathrm{d}N/\mathrm{d}m`, so that this is the rate at which cluster mass is lost.
+   (Equations 13 and 15 of :cite:t:`antonini_coevolution_2015` weight clusters by number instead, which counts each one as having
+   the mean cluster mass.)
    </description>
   </globularClusterEvaporationRateDisks>
   !!]
   type, extends(globularClusterEvaporationRateDisksClass) :: globularClusterEvaporationRateDisksAntonini2015
-     !!{
-     Implementation of a rate for globular cluster evaporation in galactic disks.
+     !!{RST
+     Implementation of the :cite:t:`antonini_coevolution_2015` rate of evaporation of globular clusters in galactic disks.
      !!}
      private
-     double precision :: massMinimumGlobularClusters     , massMaximumGlobularClusters                               
+     double precision :: massMinimumGlobularClusters     , massMaximumGlobularClusters
      integer          :: globularClusterStellarMassDiskID
    contains
-     procedure        :: rate => globularClusterEvaporationDisksAntonini2015Rate
+     procedure :: rate => globularClusterEvaporationDisksAntonini2015Rate
   end type globularClusterEvaporationRateDisksAntonini2015
 
   interface globularClusterEvaporationRateDisksAntonini2015
-     !!{
-     Constructors for the {\normalfont \ttfamily globularClusterEvaporationDisksAntonini2015} evaporation rate in disks class.
+     !!{RST
+     Constructors for the :galacticus-class:`globularClusterEvaporationRateDisksAntonini2015` globular cluster evaporation rate in
+     disks class.
      !!}
      module procedure globularClusterEvaprtnDisksAntonini2015ConstructorParameters
      module procedure globularClusterEvaprtnDisksAntonini2015ConstructorInternal
   end interface globularClusterEvaporationRateDisksAntonini2015
-    
+
 contains
 
   function globularClusterEvaprtnDisksAntonini2015ConstructorParameters(parameters) result(self)
-    !!{
-    Constructor for the {\normalfont \ttfamily globularClusterEvaporationDisks} evaporation rate in disks class which takes a
-    parameter set as input.
+    !!{RST
+    Constructor for the :galacticus-class:`globularClusterEvaporationRateDisksAntonini2015` globular cluster evaporation rate in
+    disks class which takes a parameter set as input.
     !!}
     use :: Input_Parameters, only : inputParameter, inputParameters
     implicit none
@@ -86,119 +99,54 @@ contains
     return
   end function globularClusterEvaprtnDisksAntonini2015ConstructorParameters
 
-  function globularClusterEvaprtnDisksAntonini2015ConstructorInternal(massMinimumGlobularClusters, massMaximumGlobularClusters) result(self)
-    !!{
-    Internal constructor for the {\normalfont \ttfamily globularClusterEvaporationDisks} globular cluster evaporation rate in disks class.
+  function globularClusterEvaprtnDisksAntonini2015ConstructorInternal(massMinimumGlobularClusters,massMaximumGlobularClusters) result(self)
+    !!{RST
+    Internal constructor for the :galacticus-class:`globularClusterEvaporationRateDisksAntonini2015` globular cluster evaporation
+    rate in disks class.
     !!}
     implicit none
     type            (globularClusterEvaporationRateDisksAntonini2015)                :: self
-    double precision                                                 , intent(in   ) :: massMinimumGlobularClusters
-    double precision                                                 , intent(in   ) :: massMaximumGlobularClusters
+    double precision                                                 , intent(in   ) :: massMinimumGlobularClusters, massMaximumGlobularClusters
 
     !![
     <constructorAssign variables="massMinimumGlobularClusters, massMaximumGlobularClusters"/>
-    !!]
-    !![
-    <addMetaProperty component="disk" name="globularClusterStellarMassDisk" id="self%globularClusterStellarMassDiskID" isEvolvable="yes" isCreator="no" />
+    <addMetaProperty component="disk" name="globularClusterStellarMassDisk" id="self%globularClusterStellarMassDiskID" isEvolvable="yes" isCreator="no"/>
     !!]
     return
   end function globularClusterEvaprtnDisksAntonini2015ConstructorInternal
 
   double precision function globularClusterEvaporationDisksAntonini2015Rate(self,node) result(rate)
-    !!{
-    Returns the globular formation rate (in $\mathrm{M}_\odot$ Gyr$^{-1}$) in the galactic disk of {\normalfont \ttfamily node}
+    !!{RST
+    Returns the rate (in :math:`\mathrm{M}_\odot\,\mathrm{Gyr}^{-1}`) at which the globular clusters in the disk of ``node`` lose
+    mass by evaporation.
     !!}
-    use :: Galactic_Structure_Options, only : componentTypeDisk    , massTypeStellar
-    use :: Galacticus_Nodes          , only : nodeComponentDisk    , nodeComponentDiskStandard, treeNode
-    use :: Mass_Distributions        , only : massDistributionClass
-    use :: Numerical_Integration     , only : integrator
+    use :: Galacticus_Nodes, only : nodeComponentDisk, nodeComponentDiskStandard, treeNode
     implicit none
-    class           (globularClusterEvaporationRateDisksAntonini2015), intent(inout), target  :: self
-    type            (treeNode                                       ), intent(inout), target  :: node
-    class           (massDistributionClass                          ), pointer                :: massDistributionStellar_
-    class           (nodeComponentDisk                              ), pointer                :: disk
-    double precision                                                 , parameter              :: radiusInnerDimensionless=1.0d-13     , radiusOuterDimensionless=1.0d0
-    double precision                                                 , parameter              :: evaporationTimescale    =17.0d0/2.0d5 ! Gyr M☉⁻¹
-    double precision                                                                          :: radiusDisk                           , massStellar                   , &
-         &                                                                                       normalizationMass                    , evaporationTimescale          , &
-         &                                                                                       massGlobularClusterDisk              , radiusInner                   , &
-         &                                                                                       radiusOuter                          , radialIntegralResult          , &
-         &                                                                                       globularClusterIntegralResult 
-    type            (integrator                                     )                         :: integrator_
+    class           (globularClusterEvaporationRateDisksAntonini2015), intent(inout), target :: self
+    type            (treeNode                                       ), intent(inout), target :: node
+    class           (nodeComponentDisk                              ), pointer               :: disk
+    double precision                                                 , parameter             :: timescaleEvaporationNormalization=17.0d0 ! Gyr
+    double precision                                                 , parameter             :: massGlobularClusterNormalization =2.0d5  ! M☉
+    double precision                                                                         :: massGlobularClusterDisk
 
-    ! Get the disk properties.
-    disk        => node%disk       ()
-    massStellar =  disk%massStellar()
-    radiusDisk  =  disk%radius     ()
-
-    select type(disk)
-      class default 
-        !Generic type, do nothing.
-        rate= 0.0d0
-      class is (nodeComponentDiskStandard)
-        ! Check if the disk is physical.
-        if (massStellar <= 0.0d0 .or. radiusDisk <= 0.0d0) then
-          ! It is not, so return zero rate.
-          rate=+0.0d0
-        else
-          ! Here we use equation 15 from from F. Antonini, E. Barausse & J. Silk (2015; https://ui.adsabs.harvard.edu/abs/2015ApJ...812...72A).
-          ! Specifically, we split the equations in two parts, the disk and spheroidal components. This allow us to track the mass of the globular
-          ! clusters in each component. The integral, can be evaluated analyticaly. 
-          massGlobularClusterDisk= disk%floatRank0MetaPropertyGet(self%globularClusterStellarMassDiskID) ! M☉
-          ! Find the rate of globular cluster formation in the disk component.
-          if (massGlobularClusterDisk<=0.0d0) then
-            rate=+0.0d0 
-          else
-            ! Compute the normalization constant to normalize the integral over the spatial-mass distribution of the globular clusters.
-            normalizationMass=+(self%massMaximumGlobularClusters*self%massMinimumGlobularClusters) &
-             &                /(self%massMaximumGlobularClusters-self%massMinimumGlobularClusters)   ! M☉
-            ! Evaluate the analytic part of the integral over the mass range of globular clusters.
-            ! ∫  m_cl⁻³ d m_cl = -1/2 m_cl⁻1/2+C
-            globularClusterIntegralResult=-1.0d0/2.0d0                                  &
-              &                           *(                                            &
-              &                             +self%massMaximumGlobularClusters**(-2.0d0) &
-              &                             -self%massMinimumGlobularClusters**(-2.0d0) &
-              &                            ) ! M☉⁻²
-            ! Set suiteable radius for integration.
-            radiusInner = radiusDisk*radiusInnerDimensionless
-            radiusOuter = radiusDisk*radiusOuterDimensionless
-
-            ! Get the mass distribution of stars and performs the radial integration.
-            massDistributionStellar_ => node%massDistribution(componentType=componentTypeDisk,massType=massTypeStellar)
-            integrator_              =  integrator(radialIntegrand,toleranceRelative=1.0d-3, hasSingularities=.true.)
-            radialIntegralResult     =  integrator_%integrate(radiusInner,radiusOuter)
-            rate=+normalizationMass                               & ! M☉
-             &   *massGlobularClusterDisk                         & ! M☉
-             &   /massStellar                                     & ! M☉⁻¹
-             &   *globularClusterIntegralResult                   & ! M☉⁻²
-             &   *radialIntegralResult                            & ! M☉
-             &   /evaporationTimescale                              ! M☉ Gyr⁻¹
-            !![
-              <objectDestructor name="massDistributionStellar_"/>
-            !!]                                                
-          end if 
-        end if
-      end select 
+    rate =  0.0d0
+    disk => node%disk()
+    select type (disk)
+    class is (nodeComponentDiskStandard)
+       ! Check that the disk is physical.
+       if (disk%massStellar() <= 0.0d0) return
+       massGlobularClusterDisk=disk%floatRank0MetaPropertyGet(self%globularClusterStellarMassDiskID) ! M☉
+       if (massGlobularClusterDisk <= 0.0d0) return
+       ! Average the inverse of the evaporation timescale, which is proportional to 1/m, over the cluster mass function weighted by
+       ! mass, i.e. the fraction of the cluster mass per unit cluster mass, 1/[m ln(mₘₐₓ/mₘᵢₙ)]. The integral of m⁻² is analytic.
+       rate=+massGlobularClusterDisk                                                     & ! M☉
+            & *massGlobularClusterNormalization                                          & ! M☉
+            & /timescaleEvaporationNormalization                                         & ! Gyr⁻¹
+            & *(                                                                         &
+            &   +1.0d0/self%massMinimumGlobularClusters                                  &
+            &   -1.0d0/self%massMaximumGlobularClusters                                  &
+            &  )                                                                         & ! M☉⁻¹
+            & /log(self%massMaximumGlobularClusters/self%massMinimumGlobularClusters)
+    end select
     return
-
-    contains
-      double precision function radialIntegrand(radius)
-        use :: Coordinates             , only : coordinateCylindrical, assignment(=)
-        use :: Numerical_Constants_Math, only : Pi
-        implicit none
-        double precision                      , intent(in  ) :: radius
-        type            (coordinateCylindrical)              :: coordinates
-        double precision                                     :: surfaceDensity
-
-        coordinates    = [radius,0.0d0,0.0d0]
-        ! Get stellar surface density.
-        surfaceDensity = massDistributionStellar_%surfaceDensity(coordinates)
-        ! The result of the integral is in units of M☉.
-        radialIntegrand =+2.0d0*Pi       & ! Adimensional
-          &              *surfaceDensity & ! M☉ Mpc⁻²
-          &              *radius           ! Mpc
-        return 
-      end function radialIntegrand 
   end function globularClusterEvaporationDisksAntonini2015Rate
-
-  

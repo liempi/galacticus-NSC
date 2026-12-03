@@ -17,49 +17,75 @@
 !!    You should have received a copy of the GNU General Public License
 !!    along with Galacticus.  If not, see <http://www.gnu.org/licenses/>.
 
-  !!{
-  Implementation of a globular cluster dissolution rate in galactic spheroids.
+  !!{RST
+  Implementation of the rate of tidal dissolution of globular clusters in galactic spheroids of :cite:t:`antonini_coevolution_2015`.
   !!}
 
+  use :: Dark_Matter_Halo_Scales, only : darkMatterHaloScaleClass
+
   !![
-  <globularClusterDissolutionRateSpheroids name="globularClusterDissolutionRateSpheroidsAntonini2015">
+  <globularClusterDissolutionRateSpheroids name="globularClusterDissolutionRateSpheroidsAntonini2015" docformat="rst">
    <description>
-    A globular cluster dissolution rate in galactic spheroids which computes the rate by multiply the star formation rate of the spheroid by a factor. Specifically, the globular cluster formation rate is given by
+   A globular cluster dissolution rate in galactic spheroids following the model of :cite:t:`antonini_coevolution_2015`. A
+   cluster of mass :math:`m` at radius :math:`r` is dissolved by tides on a timescale (their equations 11 and 12)
+
+   .. math::
+
+      t_\mathrm{tid}(m,r) = 10\,\mathrm{Gyr} \left(\frac{m}{2\times 10^5\,\mathrm{M}_\odot}\right)^{2/3} P(r), \quad P(r) = 41.4 \left(\frac{r}{\mathrm{kpc}}\right) \left(\frac{V_\mathrm{vir}}{\mathrm{km\,s}^{-1}}\right)^{-1},
+
+   where :math:`V_\mathrm{vir}` is the virial velocity of the halo. Clusters are distributed in radius like the stars of the
+   spheroid, and in mass as :math:`\mathrm{d}N/\mathrm{d}m \propto m^{-2}` between
+   :math:`m_\mathrm{min}=`\ ``[massMinimumGlobularClusters]`` and :math:`m_\mathrm{max}=`\ ``[massMaximumGlobularClusters]``. The
+   mass in clusters, :math:`M_\mathrm{gc}`, is then lost at a rate
+
+   .. math::
+
+      \dot{M}_\mathrm{gc} = M_\mathrm{gc} \int_{m_\mathrm{min}}^{m_\mathrm{max}} \frac{\mathrm{d}m}{m \ln(m_\mathrm{max}/m_\mathrm{min})} \int_0^{10 r_\mathrm{s}} \frac{\rho_\star(r)}{M_\star} \frac{4 \pi r^2\,\mathrm{d}r}{t_\mathrm{tid}(m,r)},
+
+   where :math:`\rho_\star(r)` and :math:`M_\star` are the density and mass of stars in the spheroid, and :math:`r_\mathrm{s}` is
+   its radius. Clusters are weighted by their mass, :math:`m\,\mathrm{d}N/\mathrm{d}m`, so that this is the rate at which cluster
+   mass is lost. (Equation 10 of :cite:t:`antonini_coevolution_2015` weights clusters by number instead, which counts each one as
+   having the mean cluster mass.) The integral over mass is evaluated analytically.
    </description>
   </globularClusterDissolutionRateSpheroids>
   !!]
   type, extends(globularClusterDissolutionRateSpheroidsClass) :: globularClusterDissolutionRateSpheroidsAntonini2015
-     !!{
-     Implementation of a rate for globular cluster Dissolution in galactic spheroids.
+     !!{RST
+     Implementation of the :cite:t:`antonini_coevolution_2015` rate of tidal dissolution of globular clusters in galactic
+     spheroids.
      !!}
      private
-     double precision :: massMinimumGlobularClusters         , massMaximumGlobularClusters
-     integer          :: globularClusterStellarMassSpheroidID
+     class           (darkMatterHaloScaleClass), pointer :: darkMatterHaloScale_                 => null()
+     double precision                                    :: massMinimumGlobularClusters                   , massMaximumGlobularClusters
+     integer                                             :: globularClusterStellarMassSpheroidID
    contains
+     final     ::         globularClusterDissolutionSpheroidsAntonini2015Destructor
      procedure :: rate => globularClusterDissolutionSpheroidsAntonini2015Rate
   end type globularClusterDissolutionRateSpheroidsAntonini2015
 
   interface globularClusterDissolutionRateSpheroidsAntonini2015
-     !!{
-     Constructors for the {\normalfont \ttfamily globularClusterDissolutionSpheroidsAntonini2015} dissolution rate in spheroids class.
+     !!{RST
+     Constructors for the :galacticus-class:`globularClusterDissolutionRateSpheroidsAntonini2015` globular cluster dissolution rate
+     in spheroids class.
      !!}
      module procedure globularClusterDssltnSpheAntonini2015ConstructorParameters
      module procedure globularClusterDssltnSpheAntonini2015ConstructorInternal
   end interface globularClusterDissolutionRateSpheroidsAntonini2015
-  
+
 contains
 
   function globularClusterDssltnSpheAntonini2015ConstructorParameters(parameters) result(self)
-    !!{
-    Constructor for the {\normalfont \ttfamily globularClusterDissolutionSpheroids} rate in spheroids class which takes a
-    parameter set as input.
+    !!{RST
+    Constructor for the :galacticus-class:`globularClusterDissolutionRateSpheroidsAntonini2015` globular cluster dissolution rate
+    in spheroids class which takes a parameter set as input.
     !!}
     use :: Input_Parameters, only : inputParameter, inputParameters
     implicit none
     type            (globularClusterDissolutionRateSpheroidsAntonini2015)                :: self
     type            (inputParameters                                    ), intent(inout) :: parameters
+    class           (darkMatterHaloScaleClass                           ), pointer       :: darkMatterHaloScale_
     double precision                                                                     :: massMinimumGlobularClusters, massMaximumGlobularClusters
-  
+
     !![
     <inputParameter>
       <name>massMinimumGlobularClusters</name>
@@ -73,139 +99,128 @@ contains
       <description>Maximum mass of the globular clusters in the spheroid component.</description>
       <source>parameters</source>
     </inputParameter>
+    <objectBuilder class="darkMatterHaloScale" name="darkMatterHaloScale_" source="parameters"/>
     !!]
-    self=globularClusterDissolutionRateSpheroidsAntonini2015(massMinimumGlobularClusters,massMaximumGlobularClusters)
+    self=globularClusterDissolutionRateSpheroidsAntonini2015(massMinimumGlobularClusters,massMaximumGlobularClusters,darkMatterHaloScale_)
     !![
     <inputParametersValidate source="parameters"/>
+    <objectDestructor name="darkMatterHaloScale_"/>
     !!]
     return
   end function globularClusterDssltnSpheAntonini2015ConstructorParameters
 
-  function globularClusterDssltnSpheAntonini2015ConstructorInternal(massMinimumGlobularClusters, massMaximumGlobularClusters) result(self)
-    !!{
-    Internal constructor for the {\normalfont \ttfamily globularClusterDissolutionSpheroids} globular cluster dissolution rate in spheroids class.
+  function globularClusterDssltnSpheAntonini2015ConstructorInternal(massMinimumGlobularClusters,massMaximumGlobularClusters,darkMatterHaloScale_) result(self)
+    !!{RST
+    Internal constructor for the :galacticus-class:`globularClusterDissolutionRateSpheroidsAntonini2015` globular cluster
+    dissolution rate in spheroids class.
     !!}
     implicit none
-    type            (globularClusterDissolutionRateSpheroidsAntonini2015)                :: self
-    double precision                                                     , intent(in   ) :: massMinimumGlobularClusters
-    double precision                                                     , intent(in   ) :: massMaximumGlobularClusters
+    type            (globularClusterDissolutionRateSpheroidsAntonini2015)                        :: self
+    double precision                                                     , intent(in   )         :: massMinimumGlobularClusters, massMaximumGlobularClusters
+    class           (darkMatterHaloScaleClass                           ), intent(in   ), target :: darkMatterHaloScale_
 
     !![
-    <constructorAssign variables="massMinimumGlobularClusters, massMaximumGlobularClusters"/>
-    <addMetaProperty component="spheroid" name="globularClusterStellarMassSpheroid" id="self%globularClusterStellarMassSpheroidID" isEvolvable="yes" isCreator="no" />
+    <constructorAssign variables="massMinimumGlobularClusters, massMaximumGlobularClusters, *darkMatterHaloScale_"/>
+    <addMetaProperty component="spheroid" name="globularClusterStellarMassSpheroid" id="self%globularClusterStellarMassSpheroidID" isEvolvable="yes" isCreator="no"/>
     !!]
     return
   end function globularClusterDssltnSpheAntonini2015ConstructorInternal
-  
-  double precision function globularClusterDissolutionSpheroidsAntonini2015Rate(self,node) result(rate)
-    !!{
-    Returns the globular dissolution rate (in $\mathrm{M}_\odot$ Gyr$^{-1}$) in the galactic spheroid of {\normalfont \ttfamily node}
+
+  subroutine globularClusterDissolutionSpheroidsAntonini2015Destructor(self)
+    !!{RST
+    Destructor for the :galacticus-class:`globularClusterDissolutionRateSpheroidsAntonini2015` globular cluster dissolution rate
+    in spheroids class.
     !!}
-    use :: Galactic_Structure_Options, only : componentTypeSpheroid, massTypeStellar              , massTypeGalactic
+    implicit none
+    type(globularClusterDissolutionRateSpheroidsAntonini2015), intent(inout) :: self
+
+    !![
+    <objectDestructor name="self%darkMatterHaloScale_"/>
+    !!]
+    return
+  end subroutine globularClusterDissolutionSpheroidsAntonini2015Destructor
+
+  double precision function globularClusterDissolutionSpheroidsAntonini2015Rate(self,node) result(rate)
+    !!{RST
+    Returns the rate (in :math:`\mathrm{M}_\odot\,\mathrm{Gyr}^{-1}`) at which the globular clusters in the spheroid of ``node``
+    lose mass by tidal dissolution.
+    !!}
+    use :: Galactic_Structure_Options, only : componentTypeSpheroid, massTypeStellar
     use :: Galacticus_Nodes          , only : nodeComponentSpheroid, nodeComponentSpheroidStandard, treeNode
     use :: Mass_Distributions        , only : massDistributionClass
     use :: Numerical_Integration     , only : integrator
     implicit none
     class           (globularClusterDissolutionRateSpheroidsAntonini2015), intent(inout), target  :: self
     type            (treeNode                                           ), intent(inout), target  :: node
-    class           (massDistributionClass                              ), pointer                :: massDistributionStellar_        , massDistributionGalactic_
-    class           (nodeComponentSpheroid                              ), pointer                :: spheroid 
-    double precision                                                     , parameter              :: radiusInnerDimensionless=1.0d-13, radiusOuterDimensionless=10.0d0
-    double precision                                                                              :: radiusSpheroid                  , massStellar                    , &
-         &                                                                                           normalizationIntegral           , radialIntegralResult           , &
-         &                                                                                           massGlobularClusterSpheroid     , globularClusterIntegralResult  , &
-         &                                                                                           radiusInner                     , radiusOuter
-    double precision                                                     , parameter              :: rotationPeriodNormalization      =41.4d0
-    double precision                                                     , parameter              :: dissolutionTimescaleNormalization=10.0d0 ! Gyr
-    double precision                                                     , parameter              :: globularClusterMassNormalization =2.0d5  ! M☉ 
+    class           (massDistributionClass                              ), pointer                :: massDistributionStellar_
+    class           (nodeComponentSpheroid                              ), pointer                :: spheroid
+    double precision                                                     , parameter              :: radiusInnerDimensionless         =1.0d-13, radiusOuterDimensionless=10.0d0
+    double precision                                                     , parameter              :: timescaleDissolutionNormalization=10.0d0 ! Gyr
+    double precision                                                     , parameter              :: massGlobularClusterNormalization =2.0d5  ! M☉
+    double precision                                                     , parameter              :: periodRotationNormalization      =41.4d0
+    double precision                                                     , parameter              :: radiusNormalization              =1.0d-3 ! Mpc
+    double precision                                                                              :: massStellar                              , radiusSpheroid             , &
+         &                                                                                           massGlobularClusterSpheroid              , velocityVirial             , &
+         &                                                                                           integralMass                             , integralRadius
     type            (integrator                                         )                         :: integrator_
 
-    ! Get the spheroid properties.
-    spheroid       => node    %spheroid   ()
-    massStellar    =  spheroid%massStellar()
-    radiusSpheroid =  spheroid%radius     ()
-
-    select type(spheroid)
-      class default 
-        !Generic type, do nothing.
-        rate= 0.0d0
-        return
-      class is (nodeComponentSpheroidStandard)
-        if (massStellar<=0.0d0.or.radiusSpheroid<=0.0d0) then
-          ! It is not, so return zero rate.
-          rate=+0.0d0
-          return
-        else
-          ! Here we use equation 10 from from F. Antonini, E. Barausse & J. Silk (2015; https://ui.adsabs.harvard.edu/abs/2015ApJ...812...72A).
-          ! Specifically, we split the equations in two parts, the disk and spheroidal components. This allow us to track the mass of the globular
-          ! clusters in each component. The integral over the globular cluster mass can be evaluated analyticaly. 
-          massGlobularClusterSpheroid = spheroid%floatRank0MetaPropertyGet(self%globularClusterStellarMassSpheroidID) ! M☉
-
-          ! Find the rate of globSular cluster formation in the spheroid component.
-          if (massGlobularClusterSpheroid<=0.0d0) then
-            rate=+0.0d0
-            return
-          else
-            normalizationIntegral= (self%massMaximumGlobularClusters*self%massMinimumGlobularClusters) &
-               &                  /(self%massMaximumGlobularClusters-self%massMinimumGlobularClusters) ! M☉
-            ! Evaluate the analytic part of the integral for the mass of the globular clusters.
-            ! ∫  m_cl⁻⁸/³ d m_cl = -3/5 m_cl⁻⁵/³+C
-            globularClusterIntegralResult=-3.0d0/5.0d0                                        &
-             &                            *(                                                  &
-             &                              +self%massMaximumGlobularClusters**(-5.0d0/3.0d0) &
-             &                              -self%massMinimumGlobularClusters**(-5.0d0/3.0d0) &
-             &                             ) ! M☉⁻⁵/³
-            ! Compute suitable limits for the integration.
-            radiusInner=radiusSpheroid*radiusInnerDimensionless
-            radiusOuter=radiusSpheroid*radiusOuterDimensionless
-            ! Get the mass distributions to use in the radial integrand function.
-            massDistributionStellar_ => node%massDistribution(componentType=componentTypeSpheroid,massType=massTypeStellar )
-            massDistributionGalactic_=> node%massDistribution(                                    massType=massTypeGalactic)
-            ! Integrate over the radius.
-            integrator_         = integrator(radialIntegrand,toleranceRelative=1.0d-3, hasSingularities=.true.)
-            radialIntegralResult= integrator_%integrate(radiusInner,radiusOuter) ! M☉
-            ! The rate is given in units of M☉ Gyr⁻¹.
-            rate=+normalizationIntegral                           & ! M☉
-             &   *massGlobularClusterSpheroid                     & ! M☉
-             &   /massStellar                                     & ! M☉⁻¹
-             &   *radialIntegralResult                            & ! M☉
-             &   *globularClusterMassNormalization**(2.0d0/3.0d0) & ! M☉²/³                       
-             &   /dissolutionTimescaleNormalization               & ! Gyr⁻¹
-             &   /rotationPeriodNormalization                     & ! Adimensional
-             &   *globularClusterIntegralResult                     ! M☉⁻⁵/³
-             !![
-              <objectDestructor name="massDistributionStellar_"/>
-              <objectDestructor name="massDistributionGalactic_"/>
-             !!]                                                
-          end if
-        end if
-      end select 
+    rate     =  0.0d0
+    spheroid => node%spheroid()
+    select type (spheroid)
+    class is (nodeComponentSpheroidStandard)
+       ! Check that the spheroid is physical.
+       massStellar   =spheroid%massStellar()
+       radiusSpheroid=spheroid%radius     ()
+       if (massStellar <= 0.0d0 .or. radiusSpheroid <= 0.0d0) return
+       massGlobularClusterSpheroid=spheroid%floatRank0MetaPropertyGet(self%globularClusterStellarMassSpheroidID) ! M☉
+       if (massGlobularClusterSpheroid <= 0.0d0) return
+       ! Average the mass dependence of the dissolution rate, (m/2×10⁵M☉)^{-2/3}, over the cluster mass function weighted by mass,
+       ! i.e. the fraction of the cluster mass per unit cluster mass, 1/[m ln(mₘₐₓ/mₘᵢₙ)]. The integral of m^{-5/3} is analytic.
+       integralMass  =+1.5d0                                                                  &
+            &         *(                                                                      &
+            &           +self%massMinimumGlobularClusters**(-2.0d0/3.0d0)                     &
+            &           -self%massMaximumGlobularClusters**(-2.0d0/3.0d0)                     &
+            &          )                                                                      &
+            &         /log(self%massMaximumGlobularClusters/self%massMinimumGlobularClusters) &
+            &         *massGlobularClusterNormalization**(2.0d0/3.0d0)
+       ! Average the radial dependence of the dissolution rate, (r/kpc)⁻¹, over the stars of the spheroid.
+       massDistributionStellar_ =>  node%massDistribution(componentType=componentTypeSpheroid,massType=massTypeStellar)
+       integrator_              =   integrator           (radialIntegrand,toleranceRelative=1.0d-3,hasSingularities=.true.)
+       integralRadius           =  +integrator_%integrate(radiusSpheroid*radiusInnerDimensionless,radiusSpheroid*radiusOuterDimensionless) &
+            &                      /massStellar
+       !![
+       <objectDestructor name="massDistributionStellar_"/>
+       !!]
+       ! Evaluate the rate. The virial velocity of the halo enters through the factor P(r) of the dissolution timescale.
+       velocityVirial=self%darkMatterHaloScale_%velocityVirial(node) ! km s⁻¹
+       rate          =+massGlobularClusterSpheroid       & ! M☉
+            &         *integralMass                      &
+            &         *integralRadius                    &
+            &         *velocityVirial                    &
+            &         /periodRotationNormalization       &
+            &         /timescaleDissolutionNormalization   ! Gyr⁻¹
+    end select
     return
 
-    contains
-      double precision function radialIntegrand(radius)
-        use :: Coordinates             , only : coordinateSpherical, assignment(=)
-        use :: Numerical_Constants_Math, only : Pi
-        implicit none
-        double precision                     , intent(in  ) :: radius
-        type            (coordinateSpherical)               :: coordinates
-        double precision                                    :: density                    , velocityRotation
-        double precision                     , parameter    :: velocityNormalization=1.0d0  ! km s⁻¹
-        double precision                     , parameter    :: radiusNormalization  =1.0d-3 ! Mpc
-        ! Define coordinates.
-        coordinates    = [radius,0.0d0,0.0d0]
-        ! Get the galactic rotation curve at the radius.
-        velocityRotation=massDistributionGalactic_%rotationCurve(     radius)
-        density         =massDistributionStellar_ %density      (coordinates)
-        ! The units of the integral is M☉.
-        radialIntegrand =+4.0d0*Pi                                 & ! Adimensional
-            &            *density                                  & ! M☉ Mpc⁻³
-            &            *(velocityRotation/velocityNormalization) & ! Adimensional
-            &            *radius**2.0d0                            & ! Mpc²
-            &            /(radius/radiusNormalization)               ! Adimensional
-        return 
-      end function radialIntegrand 
-  end function globularClusterDissolutionSpheroidsAntonini2015Rate
-  
+  contains
 
-  
+    double precision function radialIntegrand(radius)
+      !!{RST
+      Integrand over radius: the stellar mass of the spheroid per unit radius, weighted by :math:`(r/\mathrm{kpc})^{-1}`.
+      !!}
+      use :: Coordinates             , only : coordinateSpherical, assignment(=)
+      use :: Numerical_Constants_Math, only : Pi
+      implicit none
+      double precision                     , intent(in   ) :: radius
+      type            (coordinateSpherical)                :: coordinates
+
+      coordinates    = [radius,0.0d0,0.0d0]
+      radialIntegrand=+4.0d0                                         &
+           &          *Pi                                            &
+           &          *radius**2                                     &
+           &          *massDistributionStellar_%density(coordinates) & ! M☉ Mpc⁻³
+           &          /(radius/radiusNormalization)
+      return
+    end function radialIntegrand
+
+  end function globularClusterDissolutionSpheroidsAntonini2015Rate

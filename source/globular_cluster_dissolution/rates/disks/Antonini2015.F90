@@ -17,49 +17,74 @@
 !!    You should have received a copy of the GNU General Public License
 !!    along with Galacticus.  If not, see <http://www.gnu.org/licenses/>.
 
-  !!{
-  Implementation of a globular cluster Dissolution rate in galactic disks which computes the  rate over
-  the disk.
+  !!{RST
+  Implementation of the rate of tidal dissolution of globular clusters in galactic disks of :cite:t:`antonini_coevolution_2015`.
   !!}
+
+  use :: Dark_Matter_Halo_Scales, only : darkMatterHaloScaleClass
+
   !![
-  <globularClusterDissolutionRateDisks name="globularClusterDissolutionRateDisksAntonini2015">
+  <globularClusterDissolutionRateDisks name="globularClusterDissolutionRateDisksAntonini2015" docformat="rst">
    <description>
-    A globular cluster dissolution rate in galactic disks which computes the rate by multiply the star formation rate of the disk by a factor. Specifically, the globular cluster formation rate is given by
+   A globular cluster dissolution rate in galactic disks following the model of :cite:t:`antonini_coevolution_2015`. A cluster of
+   mass :math:`m` at radius :math:`r` is dissolved by tides on a timescale (their equations 11 and 12)
+
+   .. math::
+
+      t_\mathrm{tid}(m,r) = 10\,\mathrm{Gyr} \left(\frac{m}{2\times 10^5\,\mathrm{M}_\odot}\right)^{2/3} P(r), \quad P(r) = 41.4 \left(\frac{r}{\mathrm{kpc}}\right) \left(\frac{V_\mathrm{vir}}{\mathrm{km\,s}^{-1}}\right)^{-1},
+
+   where :math:`V_\mathrm{vir}` is the virial velocity of the halo. Clusters are distributed in radius like the stars of the
+   disk, and in mass as :math:`\mathrm{d}N/\mathrm{d}m \propto m^{-2}` between :math:`m_\mathrm{min}=`\ ``[massMinimumGlobularClusters]``
+   and :math:`m_\mathrm{max}=`\ ``[massMaximumGlobularClusters]``. The mass in clusters, :math:`M_\mathrm{gc}`, is then lost at a
+   rate
+
+   .. math::
+
+      \dot{M}_\mathrm{gc} = M_\mathrm{gc} \int_{m_\mathrm{min}}^{m_\mathrm{max}} \frac{\mathrm{d}m}{m \ln(m_\mathrm{max}/m_\mathrm{min})} \int_0^{10 R_\mathrm{d}} \frac{\Sigma_\star(r)}{M_\star} \frac{2 \pi r\,\mathrm{d}r}{t_\mathrm{tid}(m,r)},
+
+   where :math:`\Sigma_\star(r)` and :math:`M_\star` are the surface density and mass of stars in the disk, and
+   :math:`R_\mathrm{d}` is its scale length. Clusters are weighted by their mass, :math:`m\,\mathrm{d}N/\mathrm{d}m`, so that this
+   is the rate at which cluster mass is lost. (Equation 10 of :cite:t:`antonini_coevolution_2015` weights clusters by number
+   instead, which counts each one as having the mean cluster mass.) The integral over mass is evaluated analytically.
    </description>
   </globularClusterDissolutionRateDisks>
   !!]
   type, extends(globularClusterDissolutionRateDisksClass) :: globularClusterDissolutionRateDisksAntonini2015
-     !!{
-     Implementation of a rate for globular cluster dissolution in galactic disks.
+     !!{RST
+     Implementation of the :cite:t:`antonini_coevolution_2015` rate of tidal dissolution of globular clusters in galactic disks.
      !!}
      private
-     double precision :: massMinimumGlobularClusters     , massMaximumGlobularClusters
-     integer          :: globularClusterStellarMassDiskID
+     class           (darkMatterHaloScaleClass), pointer :: darkMatterHaloScale_             => null()
+     double precision                                    :: massMinimumGlobularClusters               , massMaximumGlobularClusters
+     integer                                             :: globularClusterStellarMassDiskID
    contains
+     final     ::         globularClusterDissolutionDisksAntonini2015Destructor
      procedure :: rate => globularClusterDissolutionDisksAntonini2015Rate
   end type globularClusterDissolutionRateDisksAntonini2015
 
   interface globularClusterDissolutionRateDisksAntonini2015
-     !!{
-     Constructors for the {\normalfont \ttfamily globularClusterDissolutionDisksAntonini2015} dissolution rate in disks class.
+     !!{RST
+     Constructors for the :galacticus-class:`globularClusterDissolutionRateDisksAntonini2015` globular cluster dissolution rate in
+     disks class.
      !!}
      module procedure globularClusterDssltnDisksAntonini2015ConstructorParameters
      module procedure globularClusterDssltnDisksAntonini2015ConstructorInternal
   end interface globularClusterDissolutionRateDisksAntonini2015
-  
+
 contains
 
   function globularClusterDssltnDisksAntonini2015ConstructorParameters(parameters) result(self)
-    !!{
-    Constructor for the {\normalfont \ttfamily globularClusterDissolutionDisks} dissolution rate in disks class which takes a
-    parameter set as input.
+    !!{RST
+    Constructor for the :galacticus-class:`globularClusterDissolutionRateDisksAntonini2015` globular cluster dissolution rate in
+    disks class which takes a parameter set as input.
     !!}
     use :: Input_Parameters, only : inputParameter, inputParameters
     implicit none
     type            (globularClusterDissolutionRateDisksAntonini2015)                :: self
     type            (inputParameters                                ), intent(inout) :: parameters
+    class           (darkMatterHaloScaleClass                       ), pointer       :: darkMatterHaloScale_
     double precision                                                                 :: massMinimumGlobularClusters, massMaximumGlobularClusters
-  
+
     !![
     <inputParameter>
       <name>massMinimumGlobularClusters</name>
@@ -73,32 +98,51 @@ contains
       <description>Maximum mass of the globular clusters in the disk component.</description>
       <source>parameters</source>
     </inputParameter>
+    <objectBuilder class="darkMatterHaloScale" name="darkMatterHaloScale_" source="parameters"/>
     !!]
-    self=globularClusterDissolutionRateDisksAntonini2015(massMinimumGlobularClusters,massMaximumGlobularClusters)
+    self=globularClusterDissolutionRateDisksAntonini2015(massMinimumGlobularClusters,massMaximumGlobularClusters,darkMatterHaloScale_)
     !![
     <inputParametersValidate source="parameters"/>
+    <objectDestructor name="darkMatterHaloScale_"/>
     !!]
     return
   end function globularClusterDssltnDisksAntonini2015ConstructorParameters
 
-  function globularClusterDssltnDisksAntonini2015ConstructorInternal(massMinimumGlobularClusters, massMaximumGlobularClusters) result(self)
-    !!{
-    Internal constructor for the {\normalfont \ttfamily globularClusterDissolutionDisks} dissolution rate in disks class.
+  function globularClusterDssltnDisksAntonini2015ConstructorInternal(massMinimumGlobularClusters,massMaximumGlobularClusters,darkMatterHaloScale_) result(self)
+    !!{RST
+    Internal constructor for the :galacticus-class:`globularClusterDissolutionRateDisksAntonini2015` globular cluster dissolution
+    rate in disks class.
     !!}
     implicit none
-    type            (globularClusterDissolutionRateDisksAntonini2015)                :: self
-    double precision                                                 , intent(in   ) :: massMinimumGlobularClusters
-    double precision                                                 , intent(in   ) :: massMaximumGlobularClusters
+    type            (globularClusterDissolutionRateDisksAntonini2015)                        :: self
+    double precision                                                 , intent(in   )         :: massMinimumGlobularClusters, massMaximumGlobularClusters
+    class           (darkMatterHaloScaleClass                       ), intent(in   ), target :: darkMatterHaloScale_
+
     !![
-    <constructorAssign variables="massMinimumGlobularClusters, massMaximumGlobularClusters"/>
-    <addMetaProperty component="disk" name="globularClusterStellarMassDisk" id="self%globularClusterStellarMassDiskID" isEvolvable="yes" isCreator="no" />
+    <constructorAssign variables="massMinimumGlobularClusters, massMaximumGlobularClusters, *darkMatterHaloScale_"/>
+    <addMetaProperty component="disk" name="globularClusterStellarMassDisk" id="self%globularClusterStellarMassDiskID" isEvolvable="yes" isCreator="no"/>
     !!]
     return
   end function globularClusterDssltnDisksAntonini2015ConstructorInternal
-   
+
+  subroutine globularClusterDissolutionDisksAntonini2015Destructor(self)
+    !!{RST
+    Destructor for the :galacticus-class:`globularClusterDissolutionRateDisksAntonini2015` globular cluster dissolution rate in
+    disks class.
+    !!}
+    implicit none
+    type(globularClusterDissolutionRateDisksAntonini2015), intent(inout) :: self
+
+    !![
+    <objectDestructor name="self%darkMatterHaloScale_"/>
+    !!]
+    return
+  end subroutine globularClusterDissolutionDisksAntonini2015Destructor
+
   double precision function globularClusterDissolutionDisksAntonini2015Rate(self,node) result(rate)
-    !!{
-    Returns the globular dissolution rate (in $\mathrm{M}_\odot$ Gyr$^{-1}$) in the galactic disk of {\normalfont \ttfamily node}
+    !!{RST
+    Returns the rate (in :math:`\mathrm{M}_\odot\,\mathrm{Gyr}^{-1}`) at which the globular clusters in the disk of ``node`` lose
+    mass by tidal dissolution.
     !!}
     use :: Galactic_Structure_Options, only : componentTypeDisk    , massTypeStellar
     use :: Galacticus_Nodes          , only : nodeComponentDisk    , nodeComponentDiskStandard, treeNode
@@ -109,98 +153,73 @@ contains
     type            (treeNode                                       ), intent(inout), target  :: node
     class           (massDistributionClass                          ), pointer                :: massDistributionStellar_
     class           (nodeComponentDisk                              ), pointer                :: disk
-    double precision                                                 , parameter              :: radiusInnerDimensionless         =1.0d-13 , radiusOuterDimensionless=10.0d0
-    double precision                                                 , parameter              :: rotationPeriodNormalization      =41.4d3  ! Mpc⁻¹
-    double precision                                                 , parameter              :: dissolutionTimescaleNormalization=10.0d0   ! Gyr
-    double precision                                                 , parameter              :: globularClusterMassNormalization =2.0d5    ! M☉ 
-    double precision                                                                          :: radiusDisk                                , massStellar                    , &
-         &                                                                                       normalizationIntegral                     , radialIntegralResult           , &
-         &                                                                                       massGlobularClusterDisk                   , globularClusterIntegralResult  , &
-         &                                                                                       radiusInner                               , radiusOuter
+    double precision                                                 , parameter              :: radiusInnerDimensionless         =1.0d-13, radiusOuterDimensionless=10.0d0
+    double precision                                                 , parameter              :: timescaleDissolutionNormalization=10.0d0 ! Gyr
+    double precision                                                 , parameter              :: massGlobularClusterNormalization =2.0d5  ! M☉
+    double precision                                                 , parameter              :: periodRotationNormalization      =41.4d0
+    double precision                                                 , parameter              :: radiusNormalization              =1.0d-3 ! Mpc
+    double precision                                                                          :: massStellar                              , radiusDisk                 , &
+         &                                                                                       massGlobularClusterDisk                  , velocityVirial             , &
+         &                                                                                       integralMass                             , integralRadius
     type            (integrator                                     )                         :: integrator_
 
-    ! Get the disk properties.
-    disk        => node%disk       ()
-    massStellar =  disk%massStellar()
-    radiusDisk  =  disk%radius     ()
-
-    select type(disk)
-      class default 
-        !Generic type, do nothing.
-        rate=+0.0d0
-      class is (nodeComponentDiskStandard)
-        if (massStellar<=0.0d0.or.radiusDisk<=0.0d0) then
-          ! It is not, so return zero rate.
-          rate=+0.0d0
-        else
-          ! Here we use equation 10 from from F. Antonini, E. Barausse & J. Silk (2015; https://ui.adsabs.harvard.edu/abs/2015ApJ...812...72A).
-          ! Specifically, we split the equations in two parts, the disk and spheroidal components. This allow us to track the mass of the globular
-          ! clusters in each component. The integral over the globular cluster mass can be evaluated analyticaly. 
-          !  Ṁ_dᵢₛₛᵍᶜ = M_dᵢₛₖᵍᶜ ∫ [π_dᵢₛₖᵍᶜ(r, m_cl) / t_dᵢₛₛ(m_cl)]  2πr dr dm_cl
-          massGlobularClusterDisk = disk%floatRank0MetaPropertyGet(self%globularClusterStellarMassDiskID) ! M☉
-
-          if (massGlobularClusterDisk<=0.0d0) then
-            ! If there are no globular clusters, it does not make sense to compute their dissolution.
-            rate=+0.0d0
-          else
-            ! First, compute the normalization constant in units of M☉.
-            normalizationIntegral= (self%massMaximumGlobularClusters*self%massMinimumGlobularClusters) &
-              &                   /(self%massMaximumGlobularClusters-self%massMinimumGlobularClusters)   ! M☉
-            ! Evaluate the analytic part of the integral for the mass of the globular clusters.
-            ! ∫  m_cl⁻⁸/³ d m_cl = -3/5 m_cl⁻⁵/³+C
-            globularClusterIntegralResult=-3.0d0/5.0d0                                        &
-             &                            *(                                                  &
-             &                              +self%massMaximumGlobularClusters**(-5.0d0/3.0d0) &
-             &                              -self%massMinimumGlobularClusters**(-5.0d0/3.0d0) &
-             &                             ) ! M☉⁻⁵/³
-            ! Compute suitable limits for the integration.
-            radiusInner=radiusDisk*radiusInnerDimensionless
-            radiusOuter=radiusDisk*radiusOuterDimensionless
-            ! Get the mass distributions to use in the radial integrand function.
-            massDistributionStellar_ => node%massDistribution(componentType=componentTypeDisk,massType=massTypeStellar )
-            ! Integrate over the radius.
-            integrator_         =integrator(radialIntegrand,toleranceRelative=1.0d-3, hasSingularities=.true.)
-            radialIntegralResult=integrator_%integrate(radiusInner,radiusOuter) ! M☉ Mpc⁻¹
-            ! The rate is given in units of M☉ Gyr⁻¹.
-            rate=+normalizationIntegral                           & ! M☉
-             &   *massGlobularClusterDisk                         & ! M☉
-             &   /massStellar                                     & ! M☉⁻¹
-             &   *radialIntegralResult                            & ! M☉ Mpc⁻¹
-             &   *globularClusterMassNormalization**(2.0d0/3.0d0) & ! M☉²/³                         
-             &   /dissolutionTimescaleNormalization               & ! Gyr⁻¹
-             &   /rotationPeriodNormalization                     & ! Mpc
-             &   *globularClusterIntegralResult                     ! M☉⁻⁵/³  
-            !![
-              <objectDestructor name="massDistributionStellar_"/>
-            !!]                                                
-          end if
-        end if
-      end select 
+    rate =  0.0d0
+    disk => node%disk()
+    select type (disk)
+    class is (nodeComponentDiskStandard)
+       ! Check that the disk is physical.
+       massStellar=disk%massStellar()
+       radiusDisk =disk%radius     ()
+       if (massStellar <= 0.0d0 .or. radiusDisk <= 0.0d0) return
+       massGlobularClusterDisk=disk%floatRank0MetaPropertyGet(self%globularClusterStellarMassDiskID) ! M☉
+       if (massGlobularClusterDisk <= 0.0d0) return
+       ! Average the mass dependence of the dissolution rate, (m/2×10⁵M☉)^{-2/3}, over the cluster mass function weighted by mass,
+       ! i.e. the fraction of the cluster mass per unit cluster mass, 1/[m ln(mₘₐₓ/mₘᵢₙ)]. The integral of m^{-5/3} is analytic.
+       integralMass  =+1.5d0                                                                  &
+            &         *(                                                                      &
+            &           +self%massMinimumGlobularClusters**(-2.0d0/3.0d0)                     &
+            &           -self%massMaximumGlobularClusters**(-2.0d0/3.0d0)                     &
+            &          )                                                                      &
+            &         /log(self%massMaximumGlobularClusters/self%massMinimumGlobularClusters) &
+            &         *massGlobularClusterNormalization**(2.0d0/3.0d0)
+       ! Average the radial dependence of the dissolution rate, (r/kpc)⁻¹, over the stars of the disk.
+       massDistributionStellar_ =>  node%massDistribution(componentType=componentTypeDisk,massType=massTypeStellar)
+       integrator_              =   integrator           (radialIntegrand,toleranceRelative=1.0d-3,hasSingularities=.true.)
+       integralRadius           =  +integrator_%integrate(radiusDisk*radiusInnerDimensionless,radiusDisk*radiusOuterDimensionless) &
+            &                      /massStellar
+       !![
+       <objectDestructor name="massDistributionStellar_"/>
+       !!]
+       ! Evaluate the rate. The virial velocity of the halo enters through the factor P(r) of the dissolution timescale.
+       velocityVirial=self%darkMatterHaloScale_%velocityVirial(node) ! km s⁻¹
+       rate          =+massGlobularClusterDisk           & ! M☉
+            &         *integralMass                      &
+            &         *integralRadius                    &
+            &         *velocityVirial                    &
+            &         /periodRotationNormalization       &
+            &         /timescaleDissolutionNormalization   ! Gyr⁻¹
+    end select
     return
 
-    contains
-      double precision function radialIntegrand(radius)
-        use :: Coordinates             , only : coordinateCylindrical, assignment(=)
-        use :: Numerical_Constants_Math, only : Pi
-        implicit none
-        double precision                       , intent(in  ) :: radius
-        type            (coordinateCylindrical)               :: coordinates
-        double precision                                      :: surfaceDensity             , velocityRotation
-        double precision                       , parameter    :: velocityNormalization=1.0d0 !km s⁻¹
+  contains
 
-        ! Define coordinates.
-        coordinates    = [radius,0.0d0,0.0d0]
-        ! Get the galactic rotation curve at the radius.
-        velocityRotation=massDistributionStellar_%rotationCurve (     radius) ! km s⁻¹
-        surfaceDensity  =massDistributionStellar_%surfaceDensity(coordinates) ! M☉ Mpc⁻²
-        ! The result of the integral is M☉ Mpc⁻¹.
-        radialIntegrand =+2.0d0*Pi                                 & ! Adimensional
-          &              *surfaceDensity                           & ! M☉ Mpc⁻²
-          &              *(velocityRotation/velocityNormalization)   ! Adimensional
-        return 
-      end function radialIntegrand 
+    double precision function radialIntegrand(radius)
+      !!{RST
+      Integrand over radius: the stellar mass of the disk per unit radius, weighted by :math:`(r/\mathrm{kpc})^{-1}`.
+      !!}
+      use :: Coordinates             , only : coordinateCylindrical, assignment(=)
+      use :: Numerical_Constants_Math, only : Pi
+      implicit none
+      double precision                       , intent(in   ) :: radius
+      type            (coordinateCylindrical)                :: coordinates
+
+      coordinates    = [radius,0.0d0,0.0d0]
+      radialIntegrand=+2.0d0                                                &
+           &          *Pi                                                   &
+           &          *radius                                               &
+           &          *massDistributionStellar_%surfaceDensity(coordinates) & ! M☉ Mpc⁻²
+           &          /(radius/radiusNormalization)
+      return
+    end function radialIntegrand
 
   end function globularClusterDissolutionDisksAntonini2015Rate
-  
-
-  
