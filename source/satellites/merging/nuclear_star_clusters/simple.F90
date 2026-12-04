@@ -161,7 +161,7 @@ contains
           &                        spheroid%halfMassRadius()  &
           &                       )
 
-    radiusNuclearStarCluster = nuclearStarCluster%radius()
+    radiusNuclearStarCluster = nuclearStarCluster%halfMassRadius()
 
     ! Assume that distance between galaxies is given by the sum of their half mass radii.
     distance                 = halfMassRadiusHost+halfMassRadiusSatellite

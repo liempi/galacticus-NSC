@@ -41,6 +41,9 @@ module Node_Component_NSC_Standard_Data
   type            (kinematicsDistributionLocal    ), pointer :: kinematicDistribution_
   class           (kinematicsDistributionClass    ), pointer :: kinematicDistributionGas_
   !$omp threadprivate(massDistributionStellar_,massDistributionGas_,kinematicDistribution_,kinematicDistributionGas_)
+  ! The half-mass radius of the dimensionless mass distribution, in units of its scale radius.
+  double precision                                           :: radiusHalfMassDimensionless
+  !$omp threadprivate(radiusHalfMassDimensionless)
 
   ! Per-thread pools of the (lightweight) scaler mass distributions that wrap the dimensionless
   ! stellar and gas distributions above, re-used across nodes to avoid allocating and destroying a

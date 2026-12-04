@@ -25,15 +25,24 @@ Contains custom functions for the standard nuclear star cluster component.
 
 double precision function Node_Component_NSC_Standard_Radius(self) result(radius)
    !!{RST
-   Return the radius of the standard nuclear star cluster. If the mass distribution of the nuclear star cluster is tidally
-   truncated, this is the scale radius of its untruncated mass distribution, and so is computed from the mass of that
-   untruncated distribution.
+   Return the scale radius of the mass distribution of the standard nuclear star cluster. The half-mass radius of the nuclear star
+   cluster is given by equation 25 of :cite:t:`antonini_coevolution_2015`,
+
+   .. math::
+
+      r_\mathrm{h} = r_0 \max\left[ \left( \frac{M_\mathrm{dyn}}{10^6\,\mathrm{M}_\odot} \right)^{1/2}, 1 \right],
+
+   where :math:`r_0` is the ``radiusNormalization`` parameter and :math:`M_\mathrm{dyn}` is the mass of stars and gas in the
+   nuclear star cluster, but it may not exceed the radius of influence of the nuclear star cluster, if that has been found (see
+   the ``limitRadiusToInfluence`` parameter). The scale radius is this half-mass radius divided by the half-mass radius of the
+   dimensionless mass distribution. If the mass distribution of the nuclear star cluster is tidally truncated, this is the scale
+   radius of its untruncated mass distribution, and so is computed from the mass of that untruncated distribution.
    !!}
-   use :: Node_Component_NSC_Standard_Data, only : radiusNormalization, galacticComponentTruncation_, tidalTruncationID
+   use :: Node_Component_NSC_Standard_Data, only : radiusNormalization, radiusHalfMassDimensionless, galacticComponentTruncation_, tidalTruncationID
    implicit none
    class           (nodeComponentNSCStandard), intent(inout) :: self
-   double precision                                          :: massNuclearStarCluster
-   double precision                          , parameter     :: massNormalization     = 1.0d6 ! M⊙
+   double precision                                          :: massNuclearStarCluster, radiusHalfMass
+   double precision                          , parameter     :: massNormalization     =1.0d6 ! M⊙
 
    massNuclearStarCluster=+self%massGas    () &
         &                 +self%massStellar()
@@ -41,16 +50,25 @@ double precision function Node_Component_NSC_Standard_Radius(self) result(radius
       if (self%floatRank0MetaPropertyIsCreated(tidalTruncationID)) massNuclearStarCluster=+massNuclearStarCluster                                    &
            &                                                                              *exp(+self%floatRank0MetaPropertyGet(tidalTruncationID))
    end if
-   ! The radius is computed using the radius model from F. Antonini, E. Barausse & J. Silk (2015; https://ui.adsabs.harvard.edu/abs/2015ApJ...812...72A).
    if (massNuclearStarCluster > 0.0d0) then
-      radius=+radiusNormalization          &
-           & *sqrt(                        &
-           &       +massNuclearStarCluster &
-           &       /massNormalization      &
-           &      )
-   else 
+      ! Find the half-mass radius using the radius model of F. Antonini, E. Barausse & J. Silk (2015;
+      ! https://ui.adsabs.harvard.edu/abs/2015ApJ...812...72A; their equation 25).
+      radiusHalfMass=+radiusNormalization                  &
+           &         *max(                                 &
+           &              +sqrt(                           &
+           &                    +massNuclearStarCluster    &
+           &                    /massNormalization         &
+           &                   )                         , &
+           &              +1.0d0                           &
+           &             )
+      ! Limit the half-mass radius to the radius of influence, if that has been found.
+      if (self%radiusInfluence() > 0.0d0) radiusHalfMass=min(radiusHalfMass,self%radiusInfluence())
+      ! Convert to the scale radius of the mass distribution.
+      radius=+radiusHalfMass              &
+           & /radiusHalfMassDimensionless
+   else
       radius=+0.0d0
-   end if 
+   end if
    return
 end function Node_Component_NSC_Standard_Radius
 

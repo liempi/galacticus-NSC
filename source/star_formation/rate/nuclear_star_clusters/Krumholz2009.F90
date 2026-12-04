@@ -59,7 +59,8 @@
 
    and :math:`\Sigma_1= \Sigma_\mathrm{gas}^\mathrm{NSC}/\mathrm{M}_\odot \hbox{pc}^{-2}` where
    :math:`\Sigma_\mathrm{gas}^\mathrm{NSC}=\frac{M_\mathrm{gas}^\mathrm{NSC}}{4\pi (r^\mathrm{NSC})^2}` is the surface density of
-   the NSC gas reservoir. If :math:`Z^\prime=0` the star formation rate is zero. The timescale is given by
+   the NSC gas reservoir, and :math:`r^\mathrm{NSC}` is the half-mass radius of the NSC, which the reservoir shares. If
+   :math:`Z^\prime=0` the star formation rate is zero. The timescale is given by
 
    .. math::
 
@@ -154,9 +155,10 @@ contains
          &                                                                                       metallicityRelativeToSolar                , chi                                      , &
          &                                                                                       s
 
-    nuclearStarCluster        => node              %NSC    ()
-    massGasNuclearStarCluster =  nuclearStarCluster%massGas()
-    radiusNuclearStarCluster  =  nuclearStarCluster%radius ()
+    ! The gas reservoir has the same half-mass radius as the nuclear star cluster (Antonini, Barausse & Silk 2015).
+    nuclearStarCluster        => node              %NSC           ()
+    massGasNuclearStarCluster =  nuclearStarCluster%massGas       ()
+    radiusNuclearStarCluster  =  nuclearStarCluster%halfMassRadius()
     if     (                                    &
          &   massGasNuclearStarCluster <= 0.0d0 &
          &  .or.                                &

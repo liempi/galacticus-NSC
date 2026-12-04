@@ -48,7 +48,9 @@ module Node_Component_NSC_Standard
    <class>NSC</class>
    <name>standard</name>
    <description>
-   A nuclear star cluster at the center of a galaxy, with gas and stellar masses and abundances, angular momentum, a radial scale length and circular velocity, stellar luminosities, and a star formation history. ``isCollapsed`` records whether the cluster has undergone collapse, which is a channel for seeding a central black hole. Gas may be removed through the virtual ``massGasSink`` property.
+   A nuclear star cluster at the center of a galaxy, with gas and stellar masses and abundances, angular momentum, a radial scale length and circular velocity, a radius of influence, stellar luminosities, and a star formation history. ``isCollapsed`` records whether the cluster has undergone collapse, which is a channel for seeding a central black hole. Gas may be removed through the virtual ``massGasSink`` property.
+
+   The half-mass radius of the cluster follows equation 25 of :cite:t:`antonini_coevolution_2015`, :math:`r_\mathrm{h} = r_0 \max[(M_\mathrm{dyn}/10^6\,\mathrm{M}_\odot)^{1/2}, 1]`, where :math:`r_0` is ``[radiusNormalization]`` and :math:`M_\mathrm{dyn}` is the mass of its stars and gas. The radial scale length is the scale radius of its mass distribution with this half-mass radius. If ``[limitRadiusToInfluence]`` is true, the radius of influence (the radius of the sphere within which the disk and spheroid have the same mass as the cluster, and no less than 15 pc) is found at the start of each timestep, and the half-mass radius may not exceed it, so that the cluster is never larger than the region of the galaxy that it dominates.
    </description>
    <isDefault>false</isDefault>
    <properties>
@@ -119,8 +121,15 @@ module Node_Component_NSC_Standard
       <attributes isSettable="false" isGettable="true" isEvolvable="false" isVirtual="true" />
       <type>double</type>
       <rank>0</rank>
-      <output unitsInSI="megaParsec" unitsDescription="Mpc" unitsQuantity="Mpc" comment="Radial scale length in the standard nuclear star cluster."/>
+      <output unitsInSI="megaParsec" unitsDescription="Mpc" unitsQuantity="Mpc" comment="Half-mass radius of the standard nuclear star cluster."/>
       <getFunction>Node_Component_NSC_Standard_Half_Mass_Radius</getFunction>
+    </property>
+    <property>
+      <name>radiusInfluence</name>
+      <type>double</type>
+      <rank>0</rank>
+      <attributes isSettable="true" isGettable="true" isEvolvable="false" />
+      <output unitsInSI="megaParsec" unitsDescription="Mpc" unitsQuantity="Mpc" comment="Radius of influence of the standard nuclear star cluster, within which the disk and spheroid have the same mass as the nuclear star cluster (zero if not found)."/>
     </property>
     <property>
       <name>velocity</name>
@@ -182,7 +191,7 @@ module Node_Component_NSC_Standard
 
   ! Parameters controlling the physical implementation.
   double precision                            :: toleranceAbsoluteMass              , toleranceRelativeMetallicity          
-  logical                                     :: inactiveLuminositiesStellar
+  logical                                     :: inactiveLuminositiesStellar        , limitRadiusToInfluence
 
   ! The largest and smallest angular momentum, in units of that of a circular orbit at the virial radius, considered to be
   ! physically plausible for a nuclear star cluster.
@@ -246,7 +255,19 @@ contains
           <name>radiusNormalization</name>
           <defaultValue>3.3d-6</defaultValue>
           <description>
-          The initial value appearing in the radius-mass relation
+          The half-mass radius (in Mpc) of a nuclear star cluster with a mass of :math:`10^6\,\mathrm{M}_\odot` in stars and gas,
+          which is also the smallest half-mass radius, :math:`r_0`, in the radius-mass relation (equation 25 of
+          :cite:t:`antonini_coevolution_2015`).
+          </description>
+          <source>subParameters</source>
+       </inputParameter>
+       <inputParameter docformat="rst">
+          <name>limitRadiusToInfluence</name>
+          <defaultValue>.true.</defaultValue>
+          <description>
+          If true, the radius of influence of the nuclear star cluster (the radius of the sphere within which the disk and spheroid
+          have the same mass as the cluster, and no less than 15 pc) is found at the start of each timestep, and the half-mass
+          radius of the cluster may not exceed it.
           </description>
           <source>subParameters</source>
        </inputParameter>
@@ -294,7 +315,8 @@ contains
     use :: Input_Parameters                , only : inputParameter                 , inputParameters
     use :: Mass_Distributions              , only : massDistributionSpherical      , kinematicsDistributionLocal
     use :: Node_Component_NSC_Standard_Data, only : massDistributionStellar_       , massDistributionGas_       , kinematicDistribution_           , &
-         &                                          galacticComponentTruncation_   , galacticComponentHeating_  , kinematicDistributionGas_
+         &                                          galacticComponentTruncation_   , galacticComponentHeating_  , kinematicDistributionGas_        , &
+         &                                          radiusHalfMassDimensionless
     use :: Galactic_Structure_Options      , only : componentTypeNuclearStarCluster, massTypeStellar            , massTypeGaseous
     implicit none
     type(inputParameters), intent(inout) :: parameters
@@ -334,6 +356,12 @@ contains
           call Error_Report('only spherically symmetric mass distributions are allowed'//{introspection:location})
        end select
        if (.not.massDistributionStellar_%isDimensionless()) call Error_Report('Nuclear star cluster mass distribution must be dimensionless'//{introspection:location})
+       ! Find the half-mass radius of the dimensionless mass distribution, used to convert the half-mass radius of a nuclear star
+       ! cluster to the scale radius of its mass distribution.
+       select type (massDistributionStellar_)
+       class is (massDistributionSpherical)
+          radiusHalfMassDimensionless=massDistributionStellar_%radiusHalfMass()
+       end select
        ! Duplicate the dimensionless mass distribution to use for the gas component, and set component and mass type in both.
        !$omp critical(NSCStandardDeepCopy)
        allocate(massDistributionGas_,mold=massDistributionStellar_)
@@ -402,12 +430,18 @@ contains
   !!]
   subroutine Node_Component_NSC_Standard_Pre_Evolve(node)
     !!{RST
-    Ensure the nuclear star cluster has been initialized.
+    Ensure the nuclear star cluster has been initialized, and find its radius of influence.
     !!}
-    use :: Galacticus_Nodes, only : defaultNSCComponent, nodeComponentNSC, nodeComponentNSCStandard, treeNode
+    use :: Galacticus_Nodes                    , only : defaultNSCComponent                  , nodeComponentDisk     , nodeComponentNSC, nodeComponentNSCStandard, &
+         &                                              nodeComponentSpheroid                , treeNode
+    use :: Nuclear_Star_Cluster_Radii_Influence, only : Nuclear_Star_Cluster_Radius_Influence, radiusInfluenceMinimum
     implicit none
-    type (treeNode        ), intent(inout), pointer :: node
-    class(nodeComponentNSC)               , pointer :: nuclearStarCluster
+    type            (treeNode             ), intent(inout), pointer :: node
+    class           (nodeComponentNSC     )               , pointer :: nuclearStarCluster
+    class           (nodeComponentDisk    )               , pointer :: disk
+    class           (nodeComponentSpheroid)               , pointer :: spheroid
+    double precision                       , parameter              :: radiusOuterDimensionless=10.0d0
+    double precision                                                :: radiusMaximum
 
     ! Check if we are the default method.
     if (.not.defaultNSCComponent%standardIsActive()) return
@@ -418,6 +452,24 @@ contains
     class is (nodeComponentNSCStandard)
        ! Initialize the NSC.
        call Node_Component_NSC_Standard_Create(node)
+       ! Find the radius of influence, which limits the half-mass radius of the nuclear star cluster. It is found once per timestep
+       ! (rather than when the radius is needed) since the sizes of the disk and spheroid, which determine it, are themselves found
+       ! from the gravity of the galaxy, including that of the nuclear star cluster. Search out to ten scale radii of the larger
+       ! of the disk and spheroid. If neither exists there is no galaxy to compare with, so the half-mass radius is not limited.
+       if (limitRadiusToInfluence) then
+          disk          =>  node%disk    ()
+          spheroid      =>  node%spheroid()
+          radiusMaximum =  +radiusOuterDimensionless &
+               &           *max(                     &
+               &                    disk%radius(),   &
+               &                spheroid%radius()    &
+               &               )
+          if (radiusMaximum > radiusInfluenceMinimum) then
+             call nuclearStarCluster%radiusInfluenceSet(Nuclear_Star_Cluster_Radius_Influence(node,radiusMaximum))
+          else
+             call nuclearStarCluster%radiusInfluenceSet(0.0d0                                                      )
+          end if
+       end if
     end select
     return
   end subroutine Node_Component_NSC_Standard_Pre_Evolve

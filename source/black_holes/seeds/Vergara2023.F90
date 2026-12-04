@@ -17,7 +17,7 @@
 !!    You should have received a copy of the GNU General Public License
 !!    along with Galacticus.  If not, see <http://www.gnu.org/licenses/>.
 
-  !+    Contributions to this file made by: Matías Liempi
+  !+    Contributions to this file made by: Matías Liempi, Claude.
 
   !!{RST
   Implements a black hole seed based on collapse of nuclear star clusters due to runaway stellar collisions.
@@ -108,7 +108,8 @@ contains
       <name>radiusEfficiency</name>
       <defaultValue>1.0d0</defaultValue>
       <description>
-      Specifies the efficiency of the radius used to compute the critical mass.
+      The factor by which the half-mass radius of the nuclear star cluster is multiplied to give the radius used to compute the
+      critical mass.
       </description>
       <source>parameters</source>
     </inputParameter>
@@ -240,7 +241,7 @@ contains
           return
       class is (nodeComponentNSCStandard)
           ! Standard class, get the properties of the nuclear star cluster component.
-          radiusNuclearStarCluster                   =  self%radiusEfficiency*nuclearStarCluster%radius()
+          radiusNuclearStarCluster                   =  self%radiusEfficiency*nuclearStarCluster%halfMassRadius()
           ! Unphysical nuclear star cluster, do nothing.
           if   (                                           &
              &   nuclearStarCluster%massStellar() <= 0.0d0 &
