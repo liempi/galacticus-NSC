@@ -189,10 +189,11 @@ contains
     end if 
 
     if (tidalRadius >= radiusNuclearStarCluster) then 
-        self%nuclearStarClusterIsDestroyed=.false.
+        nuclearStarClusterIsDestroyed=.false.
     else
-        self%nuclearStarClusterIsDestroyed=.true.
+        nuclearStarClusterIsDestroyed=.true.
     end if
+    self%nuclearStarClusterIsDestroyed=nuclearStarClusterIsDestroyed
     !![
     <objectDestructor name="massDistribution_"/>
     !!]
