@@ -158,11 +158,11 @@ contains
     Returns the rate (in :math:`\mathrm{M}_\odot\,\mathrm{Gyr}^{-1}`) at which the globular clusters in the spheroid of ``node``
     fall in to the nuclear star cluster by dynamical friction.
     !!}
-    use :: Galactic_Structure_Options   , only : componentTypeSpheroid                 , massTypeStellar
-    use :: Galacticus_Nodes             , only : nodeComponentSpheroid                 , nodeComponentSpheroidStandard, treeNode
-    use :: Globular_Cluster_Infall_Radii, only : Globular_Cluster_Infall_Radius_Capture
-    use :: Mass_Distributions           , only : massDistributionClass
-    use :: Numerical_Integration        , only : integrator
+    use :: Galactic_Structure_Options          , only : componentTypeSpheroid                , massTypeStellar
+    use :: Galacticus_Nodes                    , only : nodeComponentSpheroid                , nodeComponentSpheroidStandard, treeNode
+    use :: Mass_Distributions                  , only : massDistributionClass
+    use :: Nuclear_Star_Cluster_Radii_Influence, only : Nuclear_Star_Cluster_Radius_Influence
+    use :: Numerical_Integration               , only : integrator
     implicit none
     class           (globularClusterInfallRateSpheroidsAntonini2015), intent(inout), target  :: self
     type            (treeNode                                      ), intent(inout), target  :: node
@@ -195,7 +195,7 @@ contains
        ! clusters fall in.
        radiusOuter=+radiusOuterDimensionless &
             &      *radiusSpheroid
-       radiusInner=Globular_Cluster_Infall_Radius_Capture(node,radiusOuter)
+       radiusInner=Nuclear_Star_Cluster_Radius_Influence(node,radiusOuter)
        if (radiusInner >= radiusOuter) return
        ! The infall rate of a cluster is proportional to its mass, m. Average m over the cluster mass function weighted by mass,
        ! i.e. the fraction of the cluster mass per unit cluster mass, 1/[m ln(mₘₐₓ/mₘᵢₙ)], to find the mass-weighted mean mass.

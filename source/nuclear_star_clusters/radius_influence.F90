@@ -18,32 +18,35 @@
 !!    along with Galacticus.  If not, see <http://www.gnu.org/licenses/>.
 
 !!{RST
-Contains a module which provides the radius at which globular clusters that fall in to the center of a galaxy are captured by
-its nuclear star cluster.
+Contains a module which provides the radius of influence of a nuclear star cluster.
 !!}
 
-module Globular_Cluster_Infall_Radii
+module Nuclear_Star_Cluster_Radii_Influence
   !!{RST
-  Provides the radius at which globular clusters that fall in to the center of a galaxy are captured by its nuclear star
-  cluster.
+  Provides the radius of influence of a nuclear star cluster: the radius inside which it dominates the mass of its galaxy. Globular
+  clusters that fall within this radius join the nuclear star cluster, and the half-mass radius of the nuclear star cluster may not
+  exceed it.
   !!}
   implicit none
   private
-  public :: Globular_Cluster_Infall_Radius_Capture
+  public :: Nuclear_Star_Cluster_Radius_Influence, radiusInfluenceMinimum
+
+  ! The smallest radius of influence (in Mpc). This is the smallest edge of a nuclear star cluster in the model of Antonini, Barausse &
+  ! Silk (2015; https://ui.adsabs.harvard.edu/abs/2015ApJ...812...72A), five times their smallest half-mass radius of 3 pc.
+  double precision, parameter :: radiusInfluenceMinimum=15.0d-6
 
 contains
 
-  double precision function Globular_Cluster_Infall_Radius_Capture(node,radiusMaximum) result(radiusCapture)
+  double precision function Nuclear_Star_Cluster_Radius_Influence(node,radiusMaximum) result(radiusInfluence)
     !!{RST
-    Return the radius (in Mpc) at which globular clusters that fall in to the center of the galaxy of ``node`` are captured by
-    its nuclear star cluster. This is the radius of influence of the nuclear star cluster: the radius of the sphere within which
-    the mass of the disk and spheroid (stars and gas) equals the mass of the nuclear star cluster (stars and gas). Inside it, the
-    nuclear star cluster dominates the gravity of the galaxy. Dark matter and any central black hole are ignored.
+    Return the radius of influence (in Mpc) of the nuclear star cluster of ``node``: the radius of the sphere within which the mass
+    of the disk and spheroid (stars and gas) equals the mass of the nuclear star cluster (stars and gas). Inside it, the nuclear
+    star cluster dominates the gravity of the galaxy. Dark matter and any central black hole are ignored.
 
     The radius is never less than 15 pc, the smallest edge of a nuclear star cluster in the model of
-    :cite:t:`antonini_coevolution_2015` (five times their smallest half-mass radius of 3 pc). This minimum is also used while
-    there is no nuclear star cluster. If the disk and spheroid have less mass than the nuclear star cluster within
-    ``radiusMaximum``, then ``radiusMaximum`` is returned.
+    :cite:t:`antonini_coevolution_2015` (five times their smallest half-mass radius of 3 pc). This minimum is also returned while
+    there is no nuclear star cluster, or if ``radiusMaximum`` is below it. If the disk and spheroid have less mass than the nuclear
+    star cluster within ``radiusMaximum``, then ``radiusMaximum`` is returned.
     !!}
     use :: Galactic_Structure_Options, only : componentTypeDisk    , componentTypeSpheroid   , massTypeBaryonic
     use :: Galacticus_Nodes          , only : nodeComponentNSC     , nodeComponentNSCStandard, treeNode
@@ -54,13 +57,12 @@ contains
     double precision                       , intent(in   )         :: radiusMaximum
     class           (nodeComponentNSC     ), pointer               :: nuclearStarCluster
     class           (massDistributionClass), pointer               :: massDistributionDisk_ , massDistributionSpheroid_
-    double precision                       , parameter             :: radiusMinimum         =15.0d-6 ! Mpc
     double precision                                               :: massNuclearStarCluster
     type            (rootFinder           )                        :: finder
 
-    ! The capture radius is never less than the minimum.
-    radiusCapture=radiusMinimum
-    if (radiusMaximum <= radiusMinimum) return
+    ! The radius of influence is never less than the minimum.
+    radiusInfluence=radiusInfluenceMinimum
+    if (radiusMaximum <= radiusInfluenceMinimum) return
     ! Find the mass of the nuclear star cluster. If there is none, use the minimum radius.
     nuclearStarCluster => node%NSC()
     select type (nuclearStarCluster)
@@ -74,16 +76,16 @@ contains
     ! Find the radius within which the mass of the disk and spheroid equals the mass of the nuclear star cluster.
     massDistributionDisk_     => node%massDistribution(componentType=componentTypeDisk    ,massType=massTypeBaryonic)
     massDistributionSpheroid_ => node%massDistribution(componentType=componentTypeSpheroid,massType=massTypeBaryonic)
-    if      (massExcess(radiusMinimum) >= 0.0d0) then
+    if      (massExcess(radiusInfluenceMinimum) >= 0.0d0) then
        ! The disk and spheroid outweigh the nuclear star cluster within the minimum radius.
-       radiusCapture=radiusMinimum
-    else if (massExcess(radiusMaximum) <= 0.0d0) then
+       radiusInfluence=radiusInfluenceMinimum
+    else if (massExcess(radiusMaximum         ) <= 0.0d0) then
        ! The nuclear star cluster outweighs the disk and spheroid out to the maximum radius.
-       radiusCapture=radiusMaximum
+       radiusInfluence=radiusMaximum
     else
-       ! Use a tight tolerance, so that the infall rates are smooth functions of the masses for the ODE solver.
-       finder       =rootFinder(rootFunction=massExcess,toleranceAbsolute=0.0d0,toleranceRelative=1.0d-6)
-       radiusCapture=finder%find(rootRange=[radiusMinimum,radiusMaximum])
+       ! Use a tight tolerance, so that rates which depend on this radius are smooth functions of the masses for the ODE solver.
+       finder         =rootFinder(rootFunction=massExcess,toleranceAbsolute=0.0d0,toleranceRelative=1.0d-6)
+       radiusInfluence=finder%find(rootRange=[radiusInfluenceMinimum,radiusMaximum])
     end if
     !![
     <objectDestructor name="massDistributionDisk_"    />
@@ -106,6 +108,6 @@ contains
       return
     end function massExcess
 
-  end function Globular_Cluster_Infall_Radius_Capture
+  end function Nuclear_Star_Cluster_Radius_Influence
 
-end module Globular_Cluster_Infall_Radii
+end module Nuclear_Star_Cluster_Radii_Influence
